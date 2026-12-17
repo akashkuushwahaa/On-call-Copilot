@@ -1,0 +1,21 @@
+{
+  "version": "4",
+  "groupKey": "{}:{alertname=\"DemoPodCrashLooping\"}",
+  "status": "firing",
+  "receiver": "copilot",
+  "groupLabels": {"alertname": "DemoPodCrashLooping"},
+  "commonLabels": {"alertname": "DemoPodCrashLooping", "namespace": "demo", "severity": "critical"},
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager:9093",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {"alertname": "DemoPodCrashLooping", "namespace": "demo", "pod": "orders-7d9c-x2k4", "severity": "critical"},
+      "annotations": {"summary": "Pod demo/orders-7d9c-x2k4 is crash looping"},
+      "startsAt": "2026-12-17T10:00:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph",
+      "fingerprint": "a1b2c3d4e5f60718"
+    }
+  ]
+}

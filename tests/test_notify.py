@@ -1,0 +1,51 @@
+from unittest.mock import Mock
+
+from copilot.models import Alert, Diagnosis
+from copilot.notify import format_failure, format_message, process_entry
+
+ALERT = Alert(fingerprint="f", alertname="A", namespace="n", pod="orders-1", labels={}, annotations={}, starts_at="t")
+D_NONE = Diagnosis(category="unknown", root_cause="r", quotes=[], action="none", target=None)
+
+
+def test_message_fits_discord_limit_with_huge_quotes():
+    d = Diagnosis(category="oom", root_cause="r" * 500, quotes=["q" * 5000] * 3, action="restart", target="orders-x")
+    m = format_message("abc", ALERT, d, True)
+    assert len(m) <= 2000 and "Root cause" in m and "```" in m
+
+
+def test_huge_root_cause_still_fits():
+    d = Diagnosis(category="oom", root_cause="r" * 5000, quotes=["q"] * 3, action="restart", target="x")
+    assert len(format_message("abc", ALERT, d, True)) <= 2000
+
+
+def test_unverified_is_flagged():
+    assert "unverified" in format_message("abc", ALERT, D_NONE, False)
+
+
+def test_failure_message_capped():
+    assert len(format_failure("abc", ALERT, "e" * 5000)) <= 2000
+
+
+def test_llm_failure_posts_failure_and_marks_incident(fake_redis):
+    posted = []
+    graph = Mock(invoke=Mock(side_effect=RuntimeError("429 RESOURCE_EXHAUSTED")))
+    iid = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append)
+    assert fake_redis.hget(f"incident:{iid}", "status") == b"failed" and "429" in posted[0]
+
+
+def test_failure_post_error_does_not_raise_and_bytes_fields(fake_redis):
+    graph = Mock(invoke=Mock(side_effect=RuntimeError("boom")))
+    def bad(_): raise OSError("discord down")
+    iid = process_entry({b"alert": ALERT.model_dump_json().encode()}, graph, fake_redis, bad)
+    assert fake_redis.hget(f"incident:{iid}", "status") == b"failed"
+
+
+def test_success_writes_incident_hash(fake_redis):
+    d = Diagnosis(category="oom", root_cause="r", quotes=["q"], action="restart", target="orders-1")
+    graph = Mock(invoke=Mock(return_value={"diagnosis": d, "verified": True}))
+    posted = []
+    iid = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append, callbacks=["cb"])
+    h = fake_redis.hgetall(f"incident:{iid}")
+    assert h[b"status"] == b"diagnosed" and h[b"category"] == b"oom" and h[b"verified"] == b"1"
+    assert graph.invoke.call_args.kwargs["config"]["callbacks"] == ["cb"]
+    assert posted == []  # success post happens in the graph's notify node
