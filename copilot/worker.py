@@ -19,7 +19,7 @@ def run_worker(r, graph, post, stop: threading.Event, callbacks: list | None = N
                     if "BUSYGROUP" not in str(e):
                         raise
                 have_group = True
-            for _, entries in r.xreadgroup("copilot", "worker-1", {"alerts": ">"}, count=1, block=5000) or []:
+            for _, entries in r.xreadgroup("copilot", "worker-1", {"alerts": ">"}, count=1, block=2000) or []:  # block < redis-py default socket_timeout (5s)
                 for entry_id, fields in entries:
                     try:
                         process_entry(fields, graph, r, post, callbacks)

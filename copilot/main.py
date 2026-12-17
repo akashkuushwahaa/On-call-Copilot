@@ -29,8 +29,10 @@ async def lifespan(app: FastAPI):
         config.load_kube_config()
     core, apps = client.CoreV1Api(), client.AppsV1Api()
     post = functools.partial(post_message, s.discord_token, s.discord_channel_id)
+    # Bounded calls: with no timeout one hung Gemini request stalls the single worker forever.
+    llm = functools.partial(init_chat_model, timeout=90, max_retries=2)
     graph = build_graph(
-        init_chat_model(s.triage_model), init_chat_model(s.llm_model),
+        llm(s.triage_model), llm(s.llm_model),
         lambda a: gather(a, core, apps, s.evidence_budget_chars),
         lambda st: post(format_message(st["incident_id"], st["alert"], st["diagnosis"], st["verified"])),
     )
