@@ -49,3 +49,13 @@ def test_success_writes_incident_hash(fake_redis):
     assert h[b"status"] == b"diagnosed" and h[b"category"] == b"oom" and h[b"verified"] == b"1"
     assert graph.invoke.call_args.kwargs["config"]["callbacks"] == ["cb"]
     assert posted == []  # success post happens in the graph's notify node
+
+
+def test_hset_failure_on_success_path_neither_raises_nor_posts(fake_redis, monkeypatch):
+    d = Diagnosis(category="oom", root_cause="r", quotes=[], action="none", target=None)
+    graph = Mock(invoke=Mock(return_value={"diagnosis": d, "verified": True}))
+    def bad(*a, **k): raise OSError("redis down")
+    monkeypatch.setattr(fake_redis, "hset", bad)
+    posted = []
+    process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append)
+    assert posted == []

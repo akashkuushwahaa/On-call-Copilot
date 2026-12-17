@@ -47,24 +47,31 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
         alert = Alert.model_validate_json(raw)
     except Exception as e:  # malformed entry: record it, nothing to post about
         log.exception("bad stream entry")
-        r.hset(f"incident:{iid}", mapping={"status": "failed", "error": f"bad entry: {e}"[:500]})
+        try:
+            r.hset(f"incident:{iid}", mapping={"status": "failed", "error": f"bad entry: {e}"[:500]})
+        except Exception:
+            log.exception("could not store incident %s", iid)
         return iid
     key = f"incident:{iid}"
     try:
         s = graph.invoke({"incident_id": iid, "alert": alert},
                          config={"callbacks": callbacks or [], "metadata": {"incident_id": iid}})
         d = s["diagnosis"]
-        r.hset(key, mapping={
+        fields_out = {
             "status": "diagnosed", "category": d.category, "action": d.action, "target": d.target or "",
             "verified": int(s["verified"]), "root_cause": d.root_cause,
             "alert_json": alert.model_dump_json(), "diagnosis_json": d.model_dump_json(),
-        })
+        }
     except Exception as e:
         log.exception("incident %s failed", iid)
         err = str(e)[:500]
-        r.hset(key, mapping={"status": "failed", "error": err, "alert_json": alert.model_dump_json()})
+        fields_out = {"status": "failed", "error": err, "alert_json": alert.model_dump_json()}
         try:
             post(format_failure(iid, alert, err))
         except Exception:
             log.exception("failure post failed for %s", iid)
+    try:
+        r.hset(key, mapping=fields_out)
+    except Exception:
+        log.exception("could not store incident %s", iid)
     return iid
