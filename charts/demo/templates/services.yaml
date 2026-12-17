@@ -1,0 +1,42 @@
+{{- $downstream := dict "frontend" "http://orders:8000" "orders" "http://inventory:8000" "inventory" "" }}
+{{- range $svc := list "frontend" "orders" "inventory" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: {{ $svc }}}
+  template:
+    metadata:
+      labels: {app: {{ $svc }}}
+    spec:
+      containers:
+        - name: {{ $svc }}
+          image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8000
+          env:
+            - {name: SERVICE, value: {{ $svc }}}
+            - {name: DOWNSTREAM, value: {{ get $downstream $svc | quote }}}
+            - {name: DATABASE_URL, value: "postgresql://postgres:{{ $.Values.postgres.password }}@postgres:5432/postgres"}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8000}
+            periodSeconds: 5
+          resources:
+            requests: {memory: 48Mi}
+            limits: {memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+spec:
+  selector: {app: {{ $svc }}}
+  ports:
+    - port: 8000
+      targetPort: 8000
+{{- end }}

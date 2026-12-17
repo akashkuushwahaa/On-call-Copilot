@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# The single install path (local k3d via dev-up.sh, and EC2 user_data).
+# Env: IMAGE_PREFIX (e.g. "ghcr.io/owner/" or "" for local images), TAG, ENV_FILE,
+#      KUBECTL (default "kubectl"; may be "k3s kubectl"). helm must reach the same cluster (KUBECONFIG).
+set -euo pipefail
+
+IMAGE_PREFIX="${IMAGE_PREFIX-}"
+TAG="${TAG:?set TAG, e.g. dev or latest}"
+ENV_FILE="${ENV_FILE:?set ENV_FILE to the secrets env file}"
+ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"  # absolute, before cd
+cd "$(dirname "$0")/.."
+KUBECTL="${KUBECTL:-kubectl}"
+KPS_VERSION=96.5.0
+SECRET_KEYS="DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST"
+
+k() { $KUBECTL "$@"; }  # unquoted on purpose: KUBECTL may be two words
+
+echo "==> kube-prometheus-stack ${KPS_VERSION} into monitoring"
+helm upgrade --install kube-prometheus-stack kube-prometheus-stack \
+  --repo https://prometheus-community.github.io/helm-charts --version "$KPS_VERSION" \
+  -n monitoring --create-namespace -f deploy/kube-prometheus-values.yaml --wait --timeout 10m
+k wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --timeout=120s
+
+echo "==> secret oncall-copilot-secrets into copilot"
+k create namespace copilot --dry-run=client -o yaml | k apply -f -
+# Keep only the known keys; strip one layer of quotes; last occurrence wins (dotenv semantics).
+clean_env=".secrets.env.$$"
+trap 'rm -f "$clean_env"' EXIT
+(umask 077; awk -v keys="$SECRET_KEYS" '
+  BEGIN { n = split(keys, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
+  /^[A-Za-z_][A-Za-z0-9_]*=/ {
+    k = substr($0, 1, index($0, "=") - 1); v = substr($0, index($0, "=") + 1)
+    sub(/\r$/, "", v)
+    if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2)
+    if (k in want) val[k] = v
+  }
+  END { for (k in val) print k "=" val[k] }' "$ENV_FILE" > "$clean_env")
+k -n copilot create secret generic oncall-copilot-secrets --from-env-file="$clean_env" \
+  --dry-run=client -o yaml | k apply -f -
+rm -f "$clean_env"
+
+echo "==> oncall-copilot into copilot"
+helm upgrade --install oncall-copilot charts/oncall-copilot -n copilot \
+  --set image.repository="${IMAGE_PREFIX}oncall-copilot" --set image.tag="$TAG" --wait --timeout 5m
+
+echo "==> demo into demo"
+helm upgrade --install demo charts/demo -n demo --create-namespace \
+  --set image.repository="${IMAGE_PREFIX}oncall-demo" --set image.tag="$TAG" --wait --timeout 5m
+
+echo "==> done"

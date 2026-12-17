@@ -10,3 +10,4 @@ __pycache__/
 finetune/outputs/
 .DS_Store
 .superpowers/
+.secrets.env.*
