@@ -23,7 +23,8 @@ k wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --t
 
 echo "==> secret oncall-copilot-secrets into copilot"
 k create namespace copilot --dry-run=client -o yaml | k apply -f -
-# Keep only the known keys; strip one layer of quotes; last occurrence wins (dotenv semantics).
+# Keep only the known keys; strip one layer of quotes; last occurrence wins (dotenv semantics);
+# blank values are dropped (an empty LANGFUSE_HOST would override the SDK default).
 clean_env=".secrets.env.$$"
 trap 'rm -f "$clean_env"' EXIT
 (umask 077; awk -v keys="$SECRET_KEYS" '
@@ -32,7 +33,7 @@ trap 'rm -f "$clean_env"' EXIT
     k = substr($0, 1, index($0, "=") - 1); v = substr($0, index($0, "=") + 1)
     sub(/\r$/, "", v)
     if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2)
-    if (k in want) val[k] = v
+    if (k in want) { if (v == "") delete val[k]; else val[k] = v }
   }
   END { for (k in val) print k "=" val[k] }' "$ENV_FILE" > "$clean_env")
 k -n copilot create secret generic oncall-copilot-secrets --from-env-file="$clean_env" \
