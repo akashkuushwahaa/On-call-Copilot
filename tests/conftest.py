@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 
 from copilot.config import Settings
 from copilot.intake import router
+from copilot.models import Evidence, EvidenceItem
+
+EV = Evidence(items=[EvidenceItem(source="logs/orders", text="Error: \x1b[31mDATABASE_URL\x1b[0m   is not set\nexiting with code 1")])
 
 
 @pytest.fixture

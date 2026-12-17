@@ -1,7 +1,7 @@
-from copilot.models import Diagnosis, Evidence, EvidenceItem
-from copilot.verify import ALLOWED_ACTIONS, verify
+from conftest import EV
 
-EV = Evidence(items=[EvidenceItem(source="logs/orders", text="Error: \x1b[31mDATABASE_URL\x1b[0m   is not set\nexiting with code 1")])
+from copilot.models import Diagnosis
+from copilot.verify import ALLOWED_ACTIONS, verify
 
 
 def d(**kw):
