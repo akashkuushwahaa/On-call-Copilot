@@ -26,3 +26,28 @@ def test_duplicate_fingerprint_is_queued_once():
 
 def test_post_alerts_endpoint_queues(client):
     assert client.post("/alerts", json=PAYLOAD).json() == {"queued": 2}
+
+
+def test_malformed_entry_is_skipped_but_good_ones_queue(client):
+    bad = {"alerts": ["junk", {"status": "firing", "labels": {"namespace": "demo"}}, {"status": "firing", "fingerprint": "z", "labels": "x"}, PAYLOAD["alerts"][0]]}
+    assert client.post("/alerts", json=bad).json() == {"queued": 1}
+
+
+def test_invalid_body_returns_400(client):
+    assert client.post("/alerts", content=b"not json").status_code == 400
+    assert client.post("/alerts", json={"alerts": "x"}).status_code == 400
+
+
+def test_xadd_failure_releases_dedupe_key(monkeypatch):
+    r = fakeredis.FakeRedis()
+    a = parse_alertmanager(PAYLOAD, ("demo",))[0]
+
+    def boom(*args, **kw):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(r, "xadd", boom)
+    try:
+        enqueue(r, a, 3600)
+    except RuntimeError:
+        pass
+    assert r.exists("dedupe:a1") == 0

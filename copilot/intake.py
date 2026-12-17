@@ -1,14 +1,20 @@
+import logging
+
 import redis
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 
 from copilot.models import Alert
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 
 def parse_alertmanager(payload: dict, watch_namespaces: tuple[str, ...]) -> list[Alert]:
     out = []
     for a in payload.get("alerts", []):
+        if not isinstance(a, dict) or not a.get("fingerprint") or not isinstance(a.get("labels", {}), dict):
+            log.warning("skipping malformed alert entry: %r", a)
+            continue
         labels = a.get("labels", {})
         ns = labels.get("namespace", "")
         if a.get("status") != "firing" or (watch_namespaces and ns not in watch_namespaces):
@@ -24,14 +30,24 @@ def parse_alertmanager(payload: dict, watch_namespaces: tuple[str, ...]) -> list
 def enqueue(r: redis.Redis, alert: Alert, ttl_s: int) -> bool:
     if not r.set(f"dedupe:{alert.fingerprint}", 1, nx=True, ex=ttl_s):
         return False
-    r.xadd("alerts", {"alert": alert.model_dump_json()})
+    try:
+        r.xadd("alerts", {"alert": alert.model_dump_json()})
+    except Exception:
+        r.delete(f"dedupe:{alert.fingerprint}")  # let Alertmanager's retry through
+        raise
     return True
 
 
 @router.post("/alerts")
 async def post_alerts(request: Request) -> dict:
     s, r = request.app.state.settings, request.app.state.redis
-    alerts = parse_alertmanager(await request.json(), s.watch_namespaces)
+    try:
+        payload = await request.json()
+    except ValueError:
+        raise HTTPException(400, "invalid JSON body") from None
+    if not isinstance(payload, dict) or not isinstance(payload.get("alerts"), list):
+        raise HTTPException(400, "body must be an object with an 'alerts' list")
+    alerts = parse_alertmanager(payload, s.watch_namespaces)
     return {"queued": sum(enqueue(r, a, s.dedupe_ttl_s) for a in alerts)}
 
 
