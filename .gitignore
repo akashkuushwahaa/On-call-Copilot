@@ -9,3 +9,4 @@ __pycache__/
 *.safetensors
 finetune/outputs/
 .DS_Store
+.superpowers/
