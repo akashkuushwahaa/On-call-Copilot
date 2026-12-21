@@ -232,7 +232,7 @@ def test_allowed_actions_covers_every_category():
     - If the result has `"__interrupt__"`, the status is `awaiting_approval`; it calls `register(r, iid, now + s.approval_timeout_s)` and `audit(..., "proposed")`.
     - Each `incident:{iid}` hash gets `EXPIRE 604800`.
     - `process_entry` gains `approval_timeout_s: int = 1800`.
-  - **worker.run_worker:** gains `resume_fn: Callable[[str], None] | None = None`. Once per loop iteration, it calls `resume_fn(iid)` for each id from `sweep_expired(r, time.time())`, each in its own try/except. main.py binds it to `resume(..., decision="timeout", actor="timeout")`.
+  - **worker.run_worker:** gains `approval_timeout_s: int = 1800` (passed to `process_entry`) and `resume_fn: Callable[[str], None] | None = None`. Once per loop iteration, it calls `resume_fn(iid)` for each id from `sweep_expired(r, time.time())`, each in its own try/except. main.py binds it to `resume(..., decision="timeout", actor="timeout")`.
   - **intake:** `xadd("alerts", ..., maxlen=10000, approximate=True)`.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -254,10 +254,11 @@ def test_allowed_actions_covers_every_category():
   - Interrupts: `from langgraph.types import interrupt, Command`.
   - Tests use `from langgraph.checkpoint.memory import InMemorySaver`.
   - Keep side effects out of the `approval` node before `interrupt()`, because LangGraph re-runs the node from the top on resume. Registration happens in `process_entry`.
-  - **Audit events per step:**
-    - `resume`: `approved`, `rejected` or `expired`.
-    - `execute` node: `executed` or `action_failed`, through `act_fn`'s caller in `resume`, which reads the final state.
-    - Recheck outcome: `resolved` or `still_firing`.
+  - **Audit is written in `resume` only, from the final state:**
+    - the decision: `approved`, `rejected` or `expired`
+    - then `executed`, if `action_result` is set and the outcome is `resolved`/`still_firing`, or `action_failed`
+    - then the recheck outcome: `resolved` or `still_firing`
+  - **Graph nodes stay side-effect free** except `act_fn`, `recheck_fn`, `notify_fn` and `report_fn`.
 - [ ] **Step 4: Run** `uv run pytest -q`, then `uv run ruff check .`. Expected: all pass.
 - [ ] **Step 5: Commit** `feat: approval interrupt, single-use claims, expiry sweep, audit`
 
@@ -294,7 +295,9 @@ def test_allowed_actions_covers_every_category():
   - **main.py:**
     - `build_runtime(s: Settings) -> Runtime`, a small dataclass with `r`, `graph`, `post`, `callbacks` and `run_resume(iid, decision, actor)`.
     - It builds the clients, the graph with `RedisSaver` (call `.setup()` once), `act_fn` via `actions.execute(..., now=datetime.now(UTC))` and `recheck_fn` via `wait_resolved(s.alertmanager_url, a.fingerprint, s.recheck_timeout_s)`.
+    - `notify_fn` posts with `components=buttons(iid)` when `diagnosis.action != "none"`, and returns the message id.
     - `report_fn` posts `format_outcome` as a reply to `state["message_id"]`.
+    - `run_resume` passes `metadata={"langfuse_session_id": iid, "langfuse_tags": [category, action]}`, so the diagnosis trace and the resume trace group under one Langfuse session. The outcome tag (spec §7.4) is deferred to plan 3, where the eval reads outcomes from the incident hash.
     - The lifespan starts the worker (with `resume_fn`) and, if a token is set, `asyncio.create_task(client.start(token))`. On shutdown it closes the client.
   - **approve.py:** `python -m copilot.approve <incident_id> approve|reject`. It runs `claim`, then `run_resume` with actor `cli`, and prints the outcome. It exits 1 if the claim isn't `ok`.
 
