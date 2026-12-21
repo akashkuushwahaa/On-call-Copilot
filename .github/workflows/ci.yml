@@ -28,7 +28,9 @@ jobs:
       - run: helm lint charts/*
       - name: RBAC is read-only
         run: |
-          helm template x charts/oncall-copilot | grep 'verbs:' | grep -vE '^\s*verbs: \["get", "list", "watch"\]$' && exit 1 || true
+          verbs=$(helm template x charts/oncall-copilot | grep 'verbs:')
+          [ -n "$verbs" ] || { echo "no RBAC rules rendered"; exit 1; }
+          ! printf '%s\n' "$verbs" | grep -vE '^\s*verbs: \["get", "list", "watch"\]$'
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.17.3
