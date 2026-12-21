@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end smoke: for each fault, inject it, wait for a new incident:* hash in Redis,
 # print what the copilot concluded, then revert and wait for a healthy rollout.
+# Exits 1 if any fault gets no incident or one whose status is not "diagnosed"
+# (a wrong category only prints MISS: that is the eval's job).
 # Usage: scripts/smoke.sh [fault ...]   (default: bad_image bad_deploy_crash bad_probe)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -38,7 +40,10 @@ for fault in "$@"; do
     for f in status category verified action target; do
       printf '%s=%s\n' "$f" "$(rcli hget "$key" "$f" | tr -d '\r')"
     done
-    [ "$(rcli hget "$key" status | tr -d '\r')" = diagnosed ] || echo "error=$(rcli hget "$key" error | tr -d '\r' | cut -c1-300)"
+    if [ "$(rcli hget "$key" status | tr -d '\r')" != diagnosed ]; then
+      echo "error=$(rcli hget "$key" error | tr -d '\r' | cut -c1-300)"
+      failed=1
+    fi
     category="$(rcli hget "$key" category | tr -d '\r')"
     if [ "$category" = "$fault" ]; then echo "OK $fault -> $key"; else echo "MISS $fault: category=$category ($key)"; fi
   fi

@@ -7,13 +7,37 @@ set -euo pipefail
 IMAGE_PREFIX="${IMAGE_PREFIX-}"
 TAG="${TAG:?set TAG, e.g. dev or latest}"
 ENV_FILE="${ENV_FILE:?set ENV_FILE to the secrets env file}"
+[ -f "$ENV_FILE" ] || { echo "ENV_FILE not found: $ENV_FILE" >&2; exit 1; }
 ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"  # absolute, before cd
 cd "$(dirname "$0")/.."
 KUBECTL="${KUBECTL:-kubectl}"
 KPS_VERSION=96.5.0
-SECRET_KEYS="DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST"
+REQUIRED_KEYS="DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY"
+SECRET_KEYS="$REQUIRED_KEYS LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST"
 
 k() { $KUBECTL "$@"; }  # unquoted on purpose: KUBECTL may be two words
+
+# Keep only the known keys; strip one layer of quotes; last occurrence wins (dotenv semantics);
+# blank values are dropped (an empty LANGFUSE_HOST would override the SDK default).
+clean_secrets() {
+  awk -v keys="$SECRET_KEYS" '
+  BEGIN { n = split(keys, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
+  /^[A-Za-z_][A-Za-z0-9_]*=/ {
+    k = substr($0, 1, index($0, "=") - 1); v = substr($0, index($0, "=") + 1)
+    sub(/\r$/, "", v)
+    if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2)
+    if (k in want) { if (v ~ /^[ \t]*$/) delete val[k]; else val[k] = v }
+  }
+  END { for (k in val) print k "=" val[k] }' "$ENV_FILE"
+}
+
+# Fail before touching the cluster. Print key names only, never values.
+present=" $(clean_secrets | cut -d= -f1 | tr '\n' ' ')"
+missing=""
+for key in $REQUIRED_KEYS; do
+  case "$present" in *" $key "*) ;; *) missing="$missing $key" ;; esac
+done
+[ -z "$missing" ] || { echo "missing or blank in $ENV_FILE:$missing" >&2; exit 1; }
 
 echo "==> kube-prometheus-stack ${KPS_VERSION} into monitoring"
 helm upgrade --install kube-prometheus-stack kube-prometheus-stack \
@@ -23,19 +47,9 @@ k wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --t
 
 echo "==> secret oncall-copilot-secrets into copilot"
 k create namespace copilot --dry-run=client -o yaml | k apply -f -
-# Keep only the known keys; strip one layer of quotes; last occurrence wins (dotenv semantics);
-# blank values are dropped (an empty LANGFUSE_HOST would override the SDK default).
 clean_env=".secrets.env.$$"
 trap 'rm -f "$clean_env"' EXIT
-(umask 077; awk -v keys="$SECRET_KEYS" '
-  BEGIN { n = split(keys, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
-  /^[A-Za-z_][A-Za-z0-9_]*=/ {
-    k = substr($0, 1, index($0, "=") - 1); v = substr($0, index($0, "=") + 1)
-    sub(/\r$/, "", v)
-    if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2)
-    if (k in want) { if (v == "") delete val[k]; else val[k] = v }
-  }
-  END { for (k in val) print k "=" val[k] }' "$ENV_FILE" > "$clean_env")
+(umask 077; clean_secrets > "$clean_env")
 k -n copilot create secret generic oncall-copilot-secrets --from-env-file="$clean_env" \
   --dry-run=client -o yaml | k apply -f -
 rm -f "$clean_env"
