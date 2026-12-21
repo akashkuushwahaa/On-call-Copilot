@@ -27,7 +27,7 @@ spec:
       containers:
         - name: redis
           image: {{ .Values.redis.image }}
-          command: [redis-server, --appendonly, "yes"]
+          args: [redis-server, --appendonly, "yes"]  # not `command`: the image entrypoint adds --loadmodule for search/JSON
           ports:
             - containerPort: 6379
           resources:
