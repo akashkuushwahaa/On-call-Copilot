@@ -15,8 +15,8 @@ variable "max_hours" {
   default     = 4
 
   validation {
-    condition     = var.max_hours >= 1 && floor(var.max_hours) == var.max_hours
-    error_message = "max_hours must be a whole number, at least 1."
+    condition     = var.max_hours >= 1 && var.max_hours <= 24 && floor(var.max_hours) == var.max_hours
+    error_message = "max_hours must be a whole number from 1 to 24."
   }
 }
 

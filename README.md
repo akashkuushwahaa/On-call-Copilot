@@ -11,7 +11,7 @@ that must quote that evidence verbatim, checks the quotes, and posts the result 
 - Docker (Docker Desktop on Windows/macOS), with about 4 GB of memory for the cluster
 - [k3d](https://k3d.io) 5.x, `kubectl`, `helm` 4.x
 - `bash` (Git Bash on Windows) and Python 3 (stdlib only, for the fault injector)
-- A Discord bot token and channel ID, and a Google AI Studio (Gemini) API key
+- A Discord bot token and channel ID, and a Google AI Studio (Gemini) API key. Google may use free-tier prompts and responses to improve its products, so real users should use a paid key.
 
 ### 1. Secrets
 
@@ -261,11 +261,15 @@ fractions of a cent. Data transfer is negligible (image pulls are inbound, which
 
 ## Known gaps
 
-Observed on the local k3d smoke (2026-12-17). Not tuned here; plan 3's eval owns prompt and model quality.
+Not tuned here; plan 3's eval owns prompt and model quality.
 
-- **`bad_probe` is diagnosed as `bad_deploy_errors`**, not `bad_probe`. The diagnosis itself is right (it
-  quotes `Readiness probe failed: HTTP probe failed with statuscode: 404` and `GET /nope ... 404`, and proposes
-  rolling back `orders`); only the category label differs.
+- **Category labels vary between runs.** Each fault was injected once per environment (fault → diagnosed category):
+  - k3d, 2026-12-17: `bad_image` → `bad_image` ✓; `bad_deploy_crash` → `bad_deploy_crash` ✓;
+    `bad_probe` → `bad_deploy_errors` (the rollback proposal was right).
+  - AWS, 2026-12-21: `bad_image` → `bad_probe` (action `none`); `bad_deploy_crash` → `bad_deploy_errors`
+    (rollback of `orders`); `bad_probe` → `bad_probe` ✓ (rollback).
+  - All 6 fault runs were diagnosed and verified (the quotes were found in the evidence), but the label and
+    action are not reliably right. This is a sample of one run each, not an accuracy figure; plan 3's eval measures it.
 - **Gemini free tier is the bottleneck.** `gemini-flash-latest` (resolved to `gemini-3.8-flash`) has a
   free-tier quota of 20 requests/day per model, and each incident costs 2 calls (triage + diagnose), so one
   smoke run plus retries used it up (429 `RESOURCE_EXHAUSTED`). `gemini-3.5-flash` answered, but with

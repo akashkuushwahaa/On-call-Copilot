@@ -26,7 +26,7 @@
 - Categories (exact strings): `oom`, `bad_deploy_crash`, `bad_image`, `bad_deploy_errors`, `bad_probe`, `dependency_down`, `cpu_saturation`, `resource_exhaustion`, `slow_dependency`, `disk_pressure`, `unknown`.
 - Actions (exact strings): `rollback`, `restart`, `scale_up`, `none`.
 - Images: `ghcr.io/akashkuushwahaa/oncall-copilot` and `ghcr.io/akashkuushwahaa/oncall-demo`, built for `linux/amd64,linux/arm64`.
-- EC2: t4g.medium class (4 GB ARM), Spot with `instance_interruption_behavior = "stop"`, with an `use_spot` toggle for the Free-plan fallback.
+- EC2 (superseded by ledger rulings R21/R22: on-demand c7i-flex.large x86, self-terminate re-armed per boot): t4g.medium class (4 GB ARM), Spot with `instance_interruption_behavior = "stop"`, with an `use_spot` toggle for the Free-plan fallback.
 - Secrets never go in git or Terraform state. They're read from SSM Parameter Store under `/oncall-copilot/`.
 - **Commits: never add Claude as co-author or contributor.** No `Co-Authored-By` trailer, no "Generated with Claude Code", no mention of Claude/Anthropic.
 
@@ -351,6 +351,8 @@ def test_success_writes_incident_hash(fake_redis): ...  # graph returns a verifi
 - [ ] **Step 4: Commit** `ci: tests, infra lint, multi-arch images to ghcr`
 
 ### Task 9: Terraform, live on AWS
+
+> **Superseded by ledger rulings R21/R22:** the instance is on-demand `c7i-flex.large` (x86), with no Spot, `use_spot`, or stop/start step, and the self-terminate is re-armed on every boot. The text below is the original plan.
 
 **Files:**
 - Create: `infra/versions.tf`, `infra/variables.tf`, `infra/main.tf`, `infra/outputs.tf`, `infra/user_data.sh.tftpl`, plus a README "Deploy to AWS" section
