@@ -1,0 +1,82 @@
+"""The only module allowed to write to the cluster. Every action is guarded."""
+import time
+from datetime import datetime
+
+import httpx
+from kubernetes.client import ApiClient
+
+from copilot.evidence import REVISION, _owner
+from copilot.models import Alert, Diagnosis
+
+
+class ActionRefused(Exception):
+    """The message is the reason a human reads."""
+
+
+def _rev(rs) -> int:
+    return int((rs.metadata.annotations or {}).get(REVISION, 0))
+
+
+def _rollback(apps, ns, dep, s, now):
+    rss = sorted((x for x in apps.list_namespaced_replica_set(ns).items if _owner(x, "Deployment") == dep),
+                 key=_rev, reverse=True)
+    if len(rss) < 2:
+        raise ActionRefused(f"{dep} has no previous revision to roll back to")
+    if (now - rss[0].metadata.creation_timestamp).total_seconds() > s.rollback_window_s:
+        raise ActionRefused(f"no rollout of {dep} in the last {s.rollback_window_s // 60} min")
+    prev = rss[1]
+    template = ApiClient().sanitize_for_serialization(prev.spec.template)
+    template["metadata"]["labels"].pop("pod-template-hash", None)
+    return lambda: (
+        apps.patch_namespaced_deployment(dep, ns, [{"op": "replace", "path": "/spec/template", "value": template}]),
+        f"rolled back {dep} to rev {_rev(prev)} (image={prev.spec.template.spec.containers[0].image})")[1]
+
+
+def _restart(core, ns, pod):
+    if not core.read_namespaced_pod(pod, ns).metadata.owner_references:
+        raise ActionRefused(f"pod {pod} has no controller, deleting it would not bring it back")
+    return lambda: (core.delete_namespaced_pod(pod, ns), f"deleted pod {pod}")[1]
+
+
+def _scale_up(apps, ns, dep, s):
+    n = apps.read_namespaced_deployment(dep, ns).spec.replicas or 0
+    if n >= s.max_replicas:
+        raise ActionRefused(f"{dep} already at {n} replicas (max {s.max_replicas})")
+    return lambda: (apps.patch_namespaced_deployment_scale(dep, ns, {"spec": {"replicas": n + 1}}),
+                    f"scaled {dep} {n}→{n + 1}")[1]
+
+
+def execute(alert: Alert, d: Diagnosis, apps, core, r, s, now: datetime) -> str:
+    ns = alert.namespace
+    if ns not in s.write_namespaces:
+        raise ActionRefused(f"namespace {ns} is not in WRITE_NAMESPACES")
+    if d.action == "none" or not d.target:
+        raise ActionRefused("no action or target to execute")
+    # checks use read calls only and return the write as a thunk
+    if d.action == "rollback":
+        write = _rollback(apps, ns, d.target, s, now)
+    elif d.action == "restart":
+        write = _restart(core, ns, d.target)
+    else:
+        write = _scale_up(apps, ns, d.target, s)
+    if not r.set(f"action_lock:{ns}/{d.target}", 1, nx=True, ex=s.action_cooldown_s):
+        raise ActionRefused(f"cooldown: {ns}/{d.target} was acted on in the last {s.action_cooldown_s // 60} min")
+    return write()
+
+
+def wait_resolved(am_url: str, fingerprint: str, timeout_s: int, interval_s: int = 30,
+                  sleep=time.sleep, get=httpx.get) -> bool:
+    if not am_url:
+        return False
+    waited = 0
+    while True:
+        try:
+            alerts = get(f"{am_url}/api/v2/alerts?active=true", timeout=10).json()
+        except (httpx.HTTPError, ValueError):  # request error counts as still firing
+            alerts = [{"fingerprint": fingerprint}]
+        if not any(a.get("fingerprint") == fingerprint for a in alerts):
+            return True
+        if waited >= timeout_s:
+            return False
+        sleep(interval_s)
+        waited += interval_s
