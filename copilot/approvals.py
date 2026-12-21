@@ -1,0 +1,55 @@
+"""Pending approvals: members of the `approvals` zset, scored by deadline. ZREM picks the single winner."""
+import json
+import time
+from typing import Literal
+
+from langgraph.types import Command
+
+KEY = "approvals"
+INCIDENT_TTL_S = 604800
+DECIDED = {"approve": "approved", "reject": "rejected", "timeout": "expired"}
+
+
+def register(r, iid: str, deadline: float) -> None:
+    r.zadd(KEY, {iid: deadline})
+
+
+def claim(r, iid: str, now: float) -> Literal["ok", "handled", "expired"]:
+    score = r.zscore(KEY, iid)
+    if score is None:
+        return "handled"
+    if score < now:
+        return "expired"  # left in place: the sweep owns it
+    return "ok" if r.zrem(KEY, iid) == 1 else "handled"
+
+
+def sweep_expired(r, now: float) -> list[str]:
+    ids = [m.decode() if isinstance(m, bytes) else m for m in r.zrangebyscore(KEY, "-inf", now)]
+    return [i for i in ids if r.zrem(KEY, i) == 1]
+
+
+def audit(r, iid: str, event: str, actor: str = "", detail: str = "") -> None:
+    r.lpush("audit", json.dumps({"ts": time.time(), "incident": iid, "event": event, "actor": actor, "detail": detail}))
+    r.ltrim("audit", 0, 999)
+
+
+def resume(graph, r, iid: str, decision: Literal["approve", "reject", "timeout"], actor: str,
+           callbacks: list | None = None) -> str:
+    """Caller must have won claim() (or the sweep) for iid."""
+    decided = DECIDED[decision]  # unknown decision: fail before the graph runs
+    config = {"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
+              "metadata": {"incident_id": iid, "langfuse_session_id": iid}}
+    if "approval" not in graph.get_state(config).next:  # unknown/finished thread would re-run from START
+        raise ValueError(f"incident {iid} is not waiting for approval")
+    st = graph.invoke(Command(resume={"decision": decision, "actor": actor}), config=config)
+    outcome, result = st["outcome"], st.get("action_result", "")
+    audit(r, iid, decided, actor)
+    if outcome == "action_failed":
+        audit(r, iid, "action_failed", actor, result)
+    elif outcome in ("resolved", "still_firing"):
+        audit(r, iid, "executed", actor, result)
+        audit(r, iid, outcome)
+    key = f"incident:{iid}"
+    r.hset(key, mapping={"status": outcome, "approver": actor, "action_result": result})
+    r.expire(key, INCIDENT_TTL_S)
+    return outcome

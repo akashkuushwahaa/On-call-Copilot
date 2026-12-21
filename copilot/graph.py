@@ -1,11 +1,15 @@
+import logging
 from collections.abc import Callable
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
 
 from copilot.llm import diagnose, triage
 from copilot.models import Alert, Diagnosis, Evidence, Triage
 from copilot.verify import verify
+
+log = logging.getLogger(__name__)
 
 
 class IncidentState(TypedDict, total=False):
@@ -15,16 +19,50 @@ class IncidentState(TypedDict, total=False):
     evidence: Evidence
     diagnosis: Diagnosis
     verified: bool
+    message_id: str | None
+    decision: str
+    approver: str
+    outcome: str
+    action_result: str
 
 
 def build_graph(triage_llm, diagnose_llm, gather_fn: Callable[[Alert], Evidence],
-                notify_fn: Callable[[IncidentState], None]):
+                notify_fn: Callable[[IncidentState], str | None], act_fn: Callable[[Alert, Diagnosis], str],
+                recheck_fn: Callable[[Alert], bool], report_fn: Callable[[IncidentState], None], checkpointer):
     def verify_node(s):
         d, ok = verify(s["diagnosis"], s["evidence"], s["alert"])
         return {"diagnosis": d, "verified": ok}
 
-    def notify_node(s):
-        notify_fn(s)
+    def approval_node(s):
+        # Re-runs from the top on resume: nothing above interrupt() may have side effects.
+        d = s["diagnosis"]
+        got = interrupt({"incident_id": s["incident_id"], "action": d.action, "target": d.target})
+        decision = got.get("decision")
+        update = {"decision": decision, "approver": got.get("actor", "")}
+        if decision != "approve":  # anything else fails closed
+            update["outcome"] = "rejected" if decision == "reject" else "expired"
+        return update
+
+    def execute_node(s):
+        try:
+            return {"outcome": "executing", "action_result": act_fn(s["alert"], s["diagnosis"])}
+        except Exception as e:  # refused or failed write: report it, never retry
+            log.exception("action failed for %s", s["incident_id"])
+            return {"outcome": "action_failed", "action_result": str(e)[:500] or type(e).__name__}
+
+    def recheck_node(s):
+        try:
+            ok = recheck_fn(s["alert"])
+        except Exception:  # can't tell: never claim resolved
+            log.exception("recheck failed for %s", s["incident_id"])
+            ok = False
+        return {"outcome": "resolved" if ok else "still_firing"}
+
+    def report_node(s):
+        try:
+            report_fn(s)
+        except Exception:  # the outcome is already in state; a Discord blip must not lose it
+            log.exception("report failed for %s", s["incident_id"])
         return {}
 
     g = StateGraph(IncidentState)
@@ -32,8 +70,17 @@ def build_graph(triage_llm, diagnose_llm, gather_fn: Callable[[Alert], Evidence]
     g.add_node("gather_evidence", lambda s: {"evidence": gather_fn(s["alert"])})
     g.add_node("diagnose", lambda s: {"diagnosis": diagnose(s["alert"], s["triage"], s["evidence"], diagnose_llm)})
     g.add_node("verify", verify_node)
-    g.add_node("notify", notify_node)
+    g.add_node("notify", lambda s: {"message_id": notify_fn(s)})
+    g.add_node("approval", approval_node)
+    g.add_node("execute", execute_node)
+    g.add_node("recheck", recheck_node)
+    g.add_node("report", report_node)
     names = ["triage", "gather_evidence", "diagnose", "verify", "notify"]
-    for a, b in zip([START, *names], [*names, END]):
+    for a, b in zip([START, *names], names):
         g.add_edge(a, b)
-    return g.compile()
+    g.add_conditional_edges("notify", lambda s: "approval" if s["diagnosis"].action != "none" else END, ["approval", END])
+    g.add_conditional_edges("approval", lambda s: "execute" if s["decision"] == "approve" else "report", ["execute", "report"])
+    g.add_conditional_edges("execute", lambda s: "recheck" if s["outcome"] == "executing" else "report", ["recheck", "report"])
+    g.add_edge("recheck", "report")
+    g.add_edge("report", END)
+    return g.compile(checkpointer=checkpointer)

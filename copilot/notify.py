@@ -1,9 +1,11 @@
 import logging
+import time
 import uuid
 from collections.abc import Callable
 
 import httpx
 
+from copilot.approvals import INCIDENT_TTL_S, audit, register
 from copilot.models import Alert, Diagnosis
 
 log = logging.getLogger(__name__)
@@ -40,7 +42,8 @@ def post_message(token: str, channel_id: str, content: str) -> None:
     r.raise_for_status()
 
 
-def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks: list | None = None) -> str:
+def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks: list | None = None,
+                  approval_timeout_s: int = 1800) -> str:
     iid = uuid.uuid4().hex[:12]
     raw = fields.get("alert", fields.get(b"alert"))
     try:
@@ -49,16 +52,18 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
         log.exception("bad stream entry")
         try:
             r.hset(f"incident:{iid}", mapping={"status": "failed", "error": f"bad entry: {e}"[:500]})
+            r.expire(f"incident:{iid}", INCIDENT_TTL_S)
         except Exception:
             log.exception("could not store incident %s", iid)
         return iid
-    key = f"incident:{iid}"
+    key, paused = f"incident:{iid}", False
     try:
         s = graph.invoke({"incident_id": iid, "alert": alert},
-                         config={"callbacks": callbacks or [], "metadata": {"incident_id": iid}})
-        d = s["diagnosis"]
+                         config={"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
+                                 "metadata": {"incident_id": iid, "langfuse_session_id": iid}})
+        d, paused = s["diagnosis"], "__interrupt__" in s
         fields_out = {
-            "status": "diagnosed", "category": d.category, "action": d.action, "target": d.target or "",
+            "status": "awaiting_approval" if paused else "diagnosed", "category": d.category, "action": d.action, "target": d.target or "",
             "verified": int(s["verified"]), "root_cause": d.root_cause,
             "alert_json": alert.model_dump_json(), "diagnosis_json": d.model_dump_json(),
         }
@@ -72,6 +77,10 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
             log.exception("failure post failed for %s", iid)
     try:
         r.hset(key, mapping=fields_out)
+        r.expire(key, INCIDENT_TTL_S)
+        if paused:
+            register(r, iid, time.time() + approval_timeout_s)
+            audit(r, iid, "proposed", detail=f"{d.action} {d.target or ''}".strip())
     except Exception:
         log.exception("could not store incident %s", iid)
     return iid
