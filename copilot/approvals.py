@@ -1,10 +1,12 @@
 """Pending approvals: members of the `approvals` zset, scored by deadline. ZREM picks the single winner."""
 import json
+import logging
 import time
 from typing import Literal
 
 from langgraph.types import Command
 
+log = logging.getLogger(__name__)
 KEY = "approvals"
 INCIDENT_TTL_S = 604800
 DECIDED = {"approve": "approved", "reject": "rejected", "timeout": "expired"}
@@ -41,7 +43,20 @@ def resume(graph, r, iid: str, decision: Literal["approve", "reject", "timeout"]
               "metadata": {"incident_id": iid, "langfuse_session_id": iid}}
     if "approval" not in graph.get_state(config).next:  # unknown/finished thread would re-run from START
         raise ValueError(f"incident {iid} is not waiting for approval")
-    st = graph.invoke(Command(resume={"decision": decision, "actor": actor}), config=config)
+    try:
+        st = graph.invoke(Command(resume={"decision": decision, "actor": actor}), config=config)
+    except Exception as e:  # claim is spent: record it, never leave the incident awaiting_approval
+        log.exception("resume failed for %s", iid)
+        try:
+            r.hset(f"incident:{iid}", mapping={"status": "failed", "error": str(e)[:500]})
+            r.expire(f"incident:{iid}", INCIDENT_TTL_S)
+        except Exception:
+            log.exception("could not mark incident %s failed", iid)
+        try:
+            audit(r, iid, "action_failed", actor, f"resume failed: {e}"[:500])
+        except Exception:
+            log.exception("could not audit incident %s", iid)
+        return "failed"
     outcome, result = st["outcome"], st.get("action_result", "")
     audit(r, iid, decided, actor)
     if outcome == "action_failed":

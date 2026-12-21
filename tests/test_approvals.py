@@ -1,6 +1,8 @@
+import json
 import threading
+from unittest.mock import MagicMock
 
-from copilot.approvals import audit, claim, register, sweep_expired
+from copilot.approvals import audit, claim, register, resume, sweep_expired
 
 
 def test_claim_is_single_use(fake_redis):
@@ -36,3 +38,14 @@ def test_audit_is_capped(fake_redis):
     for i in range(1005):
         audit(fake_redis, f"i{i}", "proposed")
     assert fake_redis.llen("audit") == 1000
+
+
+def test_resume_failure_marks_incident_failed(fake_redis):
+    graph = MagicMock()
+    graph.get_state.return_value.next = ("approval",)
+    graph.invoke.side_effect = ConnectionError("checkpointer down")
+    assert resume(graph, fake_redis, "i1", "approve", "alice") == "failed"
+    h = fake_redis.hgetall("incident:i1")
+    assert h[b"status"] == b"failed" and b"checkpointer down" in h[b"error"]
+    e = json.loads(fake_redis.lindex("audit", 0))
+    assert e["event"] == "action_failed" and e["actor"] == "alice" and "checkpointer down" in e["detail"]
