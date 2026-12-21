@@ -22,7 +22,12 @@ def _rollback(apps, ns, dep, s, now):
                  key=_rev, reverse=True)
     if len(rss) < 2:
         raise ActionRefused(f"{dep} has no previous revision to roll back to")
-    if (now - rss[0].metadata.creation_timestamp).total_seconds() > s.rollback_window_s:
+    # a rollout that re-adopts an old ReplicaSet (undo, repeated deploy) has an old creation time;
+    # the Deployment's Progressing condition is bumped on every rollout
+    stamps = [rss[0].metadata.creation_timestamp] + [
+        c.last_update_time for c in apps.read_namespaced_deployment(dep, ns).status.conditions or []
+        if c.type == "Progressing" and c.last_update_time]
+    if (now - max(stamps)).total_seconds() > s.rollback_window_s:
         raise ActionRefused(f"no rollout of {dep} in the last {s.rollback_window_s // 60} min")
     prev = rss[1]
     template = ApiClient().sanitize_for_serialization(prev.spec.template)

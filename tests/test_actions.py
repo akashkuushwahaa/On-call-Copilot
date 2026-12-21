@@ -82,6 +82,13 @@ def test_rollback_refused_without_recent_rollout():
     apps.patch_namespaced_deployment.assert_not_called()
 
 
+def test_rollback_allowed_when_rollout_reused_an_old_replicaset():
+    apps, core, r = mocks(rs("o-3", 3, 9000, "img3"), rs("o-2", 2, 9100, "img2"))
+    cond = MagicMock(type="Progressing", last_update_time=NOW - timedelta(minutes=2))
+    apps.read_namespaced_deployment.return_value.status.conditions = [cond]
+    assert "img2" in execute(alert(), diag("rollback", "orders"), apps, core, r, S, NOW)
+
+
 def test_rollback_refused_with_single_revision():
     apps, core, r = mocks(rs("o-3", 3, 10, "img3"))
     with pytest.raises(ActionRefused):
