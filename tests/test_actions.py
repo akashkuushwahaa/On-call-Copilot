@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import fakeredis
+import httpx
 import pytest
 from kubernetes.client import (
     V1Container,
@@ -104,7 +105,7 @@ def test_scale_up_increments_and_caps():
     apps.read_namespaced_deployment.return_value = V1Deployment(spec=V1DeploymentSpec(
         replicas=0, selector={}, template=V1PodTemplateSpec()))
     assert execute(alert(), diag("scale_up", "inventory"), apps, core, r, S, NOW) == "scaled inventory 0→1"
-    apps.patch_namespaced_deployment_scale.assert_called_once_with("inventory", "demo", {"spec": {"replicas": 1}})
+    apps.patch_namespaced_deployment.assert_called_once_with("inventory", "demo", {"spec": {"replicas": 1}})
     apps.read_namespaced_deployment.return_value.spec.replicas = 3
     with pytest.raises(ActionRefused):
         execute(alert(), diag("scale_up", "other"), apps, core, r, S, NOW)
@@ -129,6 +130,14 @@ def test_wait_resolved():
 
     assert wait_resolved("http://am", "f", 600, 1, sleep=lambda s: None, get=get) is True
     assert len(calls) == 3 and calls[0] == "http://am/api/v2/alerts?active=true"
+    def boom(url, **kw):
+        raise httpx.ConnectError("down")
+
+    bad = lambda url, **kw: MagicMock(raise_for_status=MagicMock(side_effect=httpx.HTTPStatusError(
+        "503", request=None, response=None)), json=list)
+    dictbody = lambda url, **kw: MagicMock(json=lambda: {"x": 1})
+    for g in (boom, bad, dictbody):
+        assert wait_resolved("http://am", "f", 3, 1, sleep=lambda s: None, get=g) is False
     always = lambda url, **kw: MagicMock(json=lambda: [{"fingerprint": "f"}])
     assert wait_resolved("http://am", "f", 3, 1, sleep=lambda s: None, get=always) is False
     assert wait_resolved("", "f", 3, 1, get=pytest.fail) is False
@@ -148,3 +157,28 @@ def test_write_calls_only_in_actions_module():
     for f in pkg.glob("*.py"):
         if f.name != "actions.py":
             assert _write_calls(f) == [], f.name
+
+
+def test_restart_refuses_job_or_daemonset_owner():
+    apps, core, r = mocks()
+    for kind in ("Job", "DaemonSet"):
+        core.read_namespaced_pod.return_value = V1Pod(metadata=V1ObjectMeta(name="p", owner_references=[
+            V1OwnerReference(api_version="v1", kind=kind, name="x", uid="u")]))
+        with pytest.raises(ActionRefused):
+            execute(alert(), diag("restart", "p"), apps, core, r, S, NOW)
+    core.delete_namespaced_pod.assert_not_called()
+
+
+def test_failed_write_releases_lock():
+    apps, core, r = mocks(rs("o-3", 3, 10, "img3"), rs("o-2", 2, 100, "img2"))
+    apps.patch_namespaced_deployment.side_effect = RuntimeError("403")
+    with pytest.raises(RuntimeError):
+        execute(alert(), diag("rollback", "orders"), apps, core, r, S, NOW)
+    assert not r.exists("action_lock:demo/orders")
+
+
+def test_action_none_refused_without_writes():
+    apps, core, r = mocks()
+    with pytest.raises(ActionRefused):
+        execute(alert(), diag("none", "orders"), apps, core, r, S, NOW)
+    assert apps.method_calls == [] and core.method_calls == []

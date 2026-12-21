@@ -33,8 +33,9 @@ def _rollback(apps, ns, dep, s, now):
 
 
 def _restart(core, ns, pod):
-    if not core.read_namespaced_pod(pod, ns).metadata.owner_references:
-        raise ActionRefused(f"pod {pod} has no controller, deleting it would not bring it back")
+    owners = core.read_namespaced_pod(pod, ns).metadata.owner_references or []
+    if not any(o.kind in ("ReplicaSet", "StatefulSet") for o in owners):
+        raise ActionRefused(f"pod {pod} is not owned by a ReplicaSet/StatefulSet, deleting it would not bring it back")
     return lambda: (core.delete_namespaced_pod(pod, ns), f"deleted pod {pod}")[1]
 
 
@@ -42,7 +43,7 @@ def _scale_up(apps, ns, dep, s):
     n = apps.read_namespaced_deployment(dep, ns).spec.replicas or 0
     if n >= s.max_replicas:
         raise ActionRefused(f"{dep} already at {n} replicas (max {s.max_replicas})")
-    return lambda: (apps.patch_namespaced_deployment_scale(dep, ns, {"spec": {"replicas": n + 1}}),
+    return lambda: (apps.patch_namespaced_deployment(dep, ns, {"spec": {"replicas": n + 1}}),
                     f"scaled {dep} {n}→{n + 1}")[1]
 
 
@@ -57,11 +58,18 @@ def execute(alert: Alert, d: Diagnosis, apps, core, r, s, now: datetime) -> str:
         write = _rollback(apps, ns, d.target, s, now)
     elif d.action == "restart":
         write = _restart(core, ns, d.target)
-    else:
+    elif d.action == "scale_up":
         write = _scale_up(apps, ns, d.target, s)
-    if not r.set(f"action_lock:{ns}/{d.target}", 1, nx=True, ex=s.action_cooldown_s):
+    else:
+        raise ActionRefused(f"unsupported action {d.action}")
+    key = f"action_lock:{ns}/{d.target}"
+    if not r.set(key, 1, nx=True, ex=s.action_cooldown_s):
         raise ActionRefused(f"cooldown: {ns}/{d.target} was acted on in the last {s.action_cooldown_s // 60} min")
-    return write()
+    try:
+        return write()
+    except Exception:
+        r.delete(key)  # nothing changed, don't hold the cooldown
+        raise
 
 
 def wait_resolved(am_url: str, fingerprint: str, timeout_s: int, interval_s: int = 30,
@@ -71,10 +79,14 @@ def wait_resolved(am_url: str, fingerprint: str, timeout_s: int, interval_s: int
     waited = 0
     while True:
         try:
-            alerts = get(f"{am_url}/api/v2/alerts?active=true", timeout=10).json()
+            resp = get(f"{am_url}/api/v2/alerts?active=true", timeout=10)
+            resp.raise_for_status()
+            alerts = resp.json()
+            firing = not isinstance(alerts, list) or any(
+                isinstance(a, dict) and a.get("fingerprint") == fingerprint for a in alerts)
         except (httpx.HTTPError, ValueError):  # request error counts as still firing
-            alerts = [{"fingerprint": fingerprint}]
-        if not any(a.get("fingerprint") == fingerprint for a in alerts):
+            firing = True
+        if not firing:
             return True
         if waited >= timeout_s:
             return False
