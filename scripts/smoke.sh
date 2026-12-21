@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # End-to-end smoke: for each fault, inject it, wait for a new incident:* hash in Redis,
 # print what the copilot concluded, then revert and wait for a healthy rollout.
-# Exits 1 if any fault gets no incident or one whose status is not "diagnosed"
+# Exits 1 if any fault gets no incident or one whose status is not "diagnosed"/"awaiting_approval"
 # (a wrong category only prints MISS: that is the eval's job).
 # Usage: scripts/smoke.sh [fault ...]   (default: bad_image bad_deploy_crash bad_probe)
+#        scripts/smoke.sh --approve     bad_deploy_crash -> approve via operator CLI -> expect resolved
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KUBECTL="${KUBECTL:-kubectl}"
 TIMEOUT_S="${TIMEOUT_S:-300}"
+RECHECK_S="${RECHECK_S:-600}"  # chart recheckTimeoutS
+APPROVE=0
+[ "${1:-}" = "--approve" ] && { APPROVE=1; shift; set -- bad_deploy_crash; }
 [ $# -gt 0 ] || set -- bad_image bad_deploy_crash bad_probe
 
 PY=""
@@ -20,6 +24,39 @@ incidents() { rcli --scan --pattern 'incident:*' | tr -d '\r' | sort; }
 starts_at() { rcli hget "$1" alert_json | tr -d '\r' | sed -n 's/.*"starts_at":"\([^"]*\)".*/\1/p'; }
 
 failed=0
+if [ "$APPROVE" = 1 ]; then
+  fault=$1
+  trap '"$PY" chaos/inject.py "$fault" --revert || true; $KUBECTL rollout status deploy/orders -n demo --timeout=5m || true' EXIT
+  echo "=== approve $fault"
+  before="$(incidents)"
+  since="$(date -u +%Y-%m-%dT%H:%M:%S)"
+  "$PY" chaos/inject.py "$fault"
+  key=""
+  deadline=$(( $(date +%s) + TIMEOUT_S ))
+  while [ -z "$key" ] && [ "$(date +%s)" -lt "$deadline" ]; do
+    sleep 10
+    for k in $(comm -13 <(printf '%s\n' "$before") <(incidents)); do
+      if [[ "$(starts_at "$k")" > "$since" && "$(rcli hget "$k" status | tr -d '\r')" = awaiting_approval ]]; then key=$k; break; fi
+    done
+  done
+  [ -n "$key" ] || { echo "FAIL: no awaiting_approval incident within ${TIMEOUT_S}s"; exit 1; }
+  id=${key#incident:}
+  echo "incident $id awaiting_approval; approving"
+  $KUBECTL exec -n copilot deploy/oncall-copilot -- python -m copilot.approve "$id" approve
+  status=""
+  deadline=$(( $(date +%s) + RECHECK_S + 60 ))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    status="$(rcli hget "$key" status | tr -d '\r')"
+    case "$status" in resolved|still_firing|action_failed|rejected|expired|failed) break ;; esac
+    sleep 10
+  done
+  echo "status=$status"
+  rcli lrange audit -5 -1
+  [ "$status" = resolved ] || { echo "FAIL: status=$status"; exit 1; }
+  $KUBECTL wait --for=condition=Available deploy/orders -n demo --timeout=2m
+  echo "OK approve $fault -> $key"
+  exit 0
+fi
 for fault in "$@"; do
   echo "=== $fault"
   before="$(incidents)"
@@ -40,10 +77,10 @@ for fault in "$@"; do
     for f in status category verified action target; do
       printf '%s=%s\n' "$f" "$(rcli hget "$key" "$f" | tr -d '\r')"
     done
-    if [ "$(rcli hget "$key" status | tr -d '\r')" != diagnosed ]; then
+    case "$(rcli hget "$key" status | tr -d '\r')" in diagnosed|awaiting_approval) ;; *)
       echo "error=$(rcli hget "$key" error | tr -d '\r' | cut -c1-300)"
-      failed=1
-    fi
+      failed=1 ;;
+    esac
     category="$(rcli hget "$key" category | tr -d '\r')"
     if [ "$category" = "$fault" ]; then echo "OK $fault -> $key"; else echo "MISS $fault: category=$category ($key)"; fi
   fi
