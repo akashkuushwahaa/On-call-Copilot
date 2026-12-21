@@ -26,7 +26,9 @@ starts_at() { rcli hget "$1" alert_json | tr -d '\r' | sed -n 's/.*"starts_at":"
 failed=0
 if [ "$APPROVE" = 1 ]; then
   fault=$1
-  trap '"$PY" chaos/inject.py "$fault" --revert || true; $KUBECTL rollout status deploy/orders -n demo --timeout=5m || true' EXIT
+  # undo only if the fault is still live: after a successful approve the copilot's rollback is the current
+  # revision and `rollout undo` would re-inject the fault (this mode only injects bad_deploy_crash)
+  trap '$KUBECTL get deploy/orders -n demo -o jsonpath="{.spec.template.spec.containers[0].env[*].name}" | grep -qw CRASH_ON_START && "$PY" chaos/inject.py "$fault" --revert; $KUBECTL rollout status deploy/orders -n demo --timeout=5m || true' EXIT
   echo "=== approve $fault"
   before="$(incidents)"
   since="$(date -u +%Y-%m-%dT%H:%M:%S)"
@@ -51,7 +53,7 @@ if [ "$APPROVE" = 1 ]; then
     sleep 10
   done
   echo "status=$status"
-  rcli lrange audit -5 -1
+  rcli lrange audit 0 4  # LPUSH: newest first
   [ "$status" = resolved ] || { echo "FAIL: status=$status"; exit 1; }
   $KUBECTL wait --for=condition=Available deploy/orders -n demo --timeout=2m
   echo "OK approve $fault -> $key"
