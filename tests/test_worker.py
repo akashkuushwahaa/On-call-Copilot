@@ -52,3 +52,14 @@ def test_non_redis_exception_still_acks_and_loop_continues(fake_redis, monkeypat
     monkeypatch.setattr("copilot.worker.process_entry", boom)
     run_worker(fake_redis, Mock(), lambda _: None, stop)
     assert len(seen) == 2 and fake_redis.xpending("alerts", "copilot")["pending"] == 0
+
+
+def test_worker_recovers_entry_pending_from_previous_run(fake_redis):
+    enqueue(fake_redis, ALERT, 60)
+    fake_redis.xgroup_create("alerts", "copilot", id="0")
+    assert fake_redis.xreadgroup("copilot", "worker-1", {"alerts": ">"}, count=1)  # delivered, never acked
+    stop = threading.Event()
+    graph = Mock(invoke=Mock(side_effect=lambda *a, **k: stop.set() or (_ for _ in ()).throw(RuntimeError("x"))))
+    run_worker(fake_redis, graph, lambda _: None, stop)
+    assert graph.invoke.call_count == 1
+    assert fake_redis.xpending("alerts", "copilot")["pending"] == 0

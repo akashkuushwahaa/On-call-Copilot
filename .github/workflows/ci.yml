@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync --frozen
+      - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run pytest -q
 
@@ -26,6 +26,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: helm lint charts/*
+      - name: RBAC is read-only
+        run: |
+          helm template x charts/oncall-copilot | grep 'verbs:' | grep -vE '^\s*verbs: \["get", "list", "watch"\]$' && exit 1 || true
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.17.3

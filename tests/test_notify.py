@@ -59,3 +59,17 @@ def test_hset_failure_on_success_path_neither_raises_nor_posts(fake_redis, monke
     posted = []
     process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append)
     assert posted == []
+
+
+def test_huge_root_cause_keeps_first_quote():
+    d = Diagnosis(category="oom", root_cause="r" * 5000, quotes=["first-quote", "q2", "q3"], action="restart", target="t" * 5000)
+    m = format_message("abc", ALERT, d, True)
+    assert len(m) <= 2000 and "first-quote" in m
+
+
+def test_post_disables_mentions(monkeypatch):
+    from copilot.notify import post_message
+    post = Mock()
+    monkeypatch.setattr("copilot.notify.httpx.post", post)
+    post_message("tok", "chan", "@everyone hi")
+    assert post.call_args.kwargs["json"] == {"content": "@everyone hi", "allowed_mentions": {"parse": []}}

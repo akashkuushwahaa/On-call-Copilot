@@ -96,3 +96,10 @@ def test_budget_trims_old_log_lines():
     ev = gather(_alert(), core, apps, 2000)
     assert len(ev.as_text()) <= 2000
     assert "log line 9999" in ev.as_text()
+
+
+def test_gather_only_reads_from_cluster():
+    core, apps = _clients()
+    gather(_alert(), core, apps, 10000)
+    names = [c[0] for m in (core, apps) for c in m.method_calls]
+    assert names and all(n.startswith(("read_", "list_")) for n in names)

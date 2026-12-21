@@ -9,7 +9,7 @@ log = logging.getLogger(__name__)
 
 
 def run_worker(r, graph, post, stop: threading.Event, callbacks: list | None = None) -> None:
-    have_group = False
+    have_group, start = False, "0"  # "0": first re-read our own unacked entries, then ">"
     while not stop.is_set():
         try:
             if not have_group:
@@ -19,7 +19,10 @@ def run_worker(r, graph, post, stop: threading.Event, callbacks: list | None = N
                     if "BUSYGROUP" not in str(e):
                         raise
                 have_group = True
-            for _, entries in r.xreadgroup("copilot", "worker-1", {"alerts": ">"}, count=1, block=2000) or []:  # block < redis-py default socket_timeout (5s)
+            res = r.xreadgroup("copilot", "worker-1", {"alerts": start}, count=1, block=2000) or []  # block < redis-py default socket_timeout (5s)
+            if start == "0" and not any(e for _, e in res):
+                start = ">"
+            for _, entries in res:
                 for entry_id, fields in entries:
                     try:
                         process_entry(fields, graph, r, post, callbacks)
@@ -29,6 +32,6 @@ def run_worker(r, graph, post, stop: threading.Event, callbacks: list | None = N
                         r.xack("alerts", "copilot", entry_id)
         except Exception as e:
             if "NOGROUP" in str(e):
-                have_group = False  # e.g. redis flushed; recreate
+                have_group, start = False, "0"  # e.g. redis flushed; recreate
             log.exception("worker error; retrying")
             stop.wait(1)

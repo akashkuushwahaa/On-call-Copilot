@@ -17,8 +17,8 @@ def _header(iid: str, alert: Alert) -> str:
 def format_message(incident_id: str, alert: Alert, d: Diagnosis, verified: bool) -> str:
     quotes = [f"```\n{q[:300]}\n```" for q in d.quotes[:3]]
     head = f"{_header(incident_id, alert)}\nCategory: {d.category} · Verified: {'✅' if verified else '⚠️ unverified'}\n"
-    tail = f"\nProposed action: {d.action} {d.target or ''} (approval coming in a later version)".replace("  ", " ")
-    root = f"Root cause: {d.root_cause}"
+    tail = f"\nProposed action: {d.action} {(d.target or '')[:100]} (approval coming in a later version)".replace("  ", " ")
+    root = f"Root cause: {d.root_cause[:800]}"
     while quotes and len(head + root + "\n" + "\n".join(quotes) + tail) > LIMIT:
         quotes.pop()
     body = head + root + "\n" + "\n".join(quotes) + tail
@@ -35,7 +35,7 @@ def format_failure(incident_id: str, alert: Alert, error: str) -> str:
 def post_message(token: str, channel_id: str, content: str) -> None:
     r = httpx.post(
         f"https://discord.com/api/v10/channels/{channel_id}/messages",
-        headers={"Authorization": f"Bot {token}"}, json={"content": content}, timeout=10,
+        headers={"Authorization": f"Bot {token}"}, json={"content": content, "allowed_mentions": {"parse": []}}, timeout=10,
     )
     r.raise_for_status()
 
