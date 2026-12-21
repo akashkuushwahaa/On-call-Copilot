@@ -61,6 +61,11 @@ def _clients(logs="line1\nline2", previous=None, pod_gone=False):
         return logs
     prev = previous if previous is not None else "old1"
     core.read_namespaced_pod_log.side_effect = log
+    dep = MagicMock()
+    dep.metadata.name = "inventory"
+    dep.spec.replicas = 0
+    dep.status.ready_replicas = None
+    apps.list_namespaced_deployment.return_value.items = [dep]
     apps.list_namespaced_replica_set.return_value.items = [
         _rs("orders-a", 1, "img:1", 1), _rs("orders-b", 2, "img:2", 2)]
     return core, apps
@@ -70,8 +75,8 @@ def test_items_in_order_with_rollout_history_newest_first():
     core, apps = _clients()
     ev = gather(_alert(), core, apps, 10000)
     assert [i.source for i in ev.items] == [
-        f"pod/{POD}", "events/demo", f"logs/{POD}", f"logs-previous/{POD}", "rollouts/orders"]
-    assert ev.items[-1].text.startswith("rev 2")
+        f"pod/{POD}", "events/demo", f"logs/{POD}", f"logs-previous/{POD}", "rollouts/orders", "deployments/demo"]
+    assert ev.items[-2].text.startswith("rev 2")
     assert "CrashLoopBackOff" in ev.items[0].text
 
 
@@ -103,3 +108,10 @@ def test_gather_only_reads_from_cluster():
     gather(_alert(), core, apps, 10000)
     names = [c[0] for m in (core, apps) for c in m.method_calls]
     assert names and all(n.startswith(("read_", "list_")) for n in names)
+
+
+def test_gather_lists_deployments():
+    core, apps = _clients()
+    ev = gather(_alert(), core, apps, 10000)
+    item = next(i for i in ev.items if i.source == "deployments/demo")
+    assert "inventory ready=0/0" in item.text

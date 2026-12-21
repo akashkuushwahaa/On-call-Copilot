@@ -101,6 +101,13 @@ def gather(alert: Alert, core: CoreV1Api, apps: AppsV1Api, budget_chars: int) ->
         except ApiException:
             pass
 
+    try:
+        deps = apps.list_namespaced_deployment(ns).items
+        items.append(EvidenceItem(source=f"deployments/{ns}", text="\n".join(
+            f"{x.metadata.name} ready={x.status.ready_replicas or 0}/{x.spec.replicas}" for x in deps)))
+    except ApiException:
+        pass
+
     ev = Evidence(items=items)
     _trim(ev, budget_chars)
     return ev

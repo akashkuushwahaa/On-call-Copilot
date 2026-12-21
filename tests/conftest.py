@@ -7,7 +7,8 @@ from copilot.config import Settings
 from copilot.intake import router
 from copilot.models import Evidence, EvidenceItem
 
-EV = Evidence(items=[EvidenceItem(source="logs/orders", text="Error: \x1b[31mDATABASE_URL\x1b[0m   is not set\nexiting with code 1")])
+EV = Evidence(items=[EvidenceItem(source="logs/orders", text="Error: \x1b[31mDATABASE_URL\x1b[0m   is not set\nexiting with code 1"),
+                     EvidenceItem(source="rollouts/orders", text="rev 2 image=x")])
 
 
 @pytest.fixture

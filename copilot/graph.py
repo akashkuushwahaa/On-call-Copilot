@@ -20,7 +20,7 @@ class IncidentState(TypedDict, total=False):
 def build_graph(triage_llm, diagnose_llm, gather_fn: Callable[[Alert], Evidence],
                 notify_fn: Callable[[IncidentState], None]):
     def verify_node(s):
-        d, ok = verify(s["diagnosis"], s["evidence"])
+        d, ok = verify(s["diagnosis"], s["evidence"], s["alert"])
         return {"diagnosis": d, "verified": ok}
 
     def notify_node(s):
