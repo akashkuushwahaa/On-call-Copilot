@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: oncall-copilot
+spec:
+  type: ClusterIP
+  selector:
+    app: oncall-copilot
+  ports:
+    - port: 8080
+      targetPort: 8080

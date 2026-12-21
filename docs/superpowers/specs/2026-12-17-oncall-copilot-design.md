@@ -26,8 +26,8 @@ Shortlist).
 3. Fix-with-approval for three actions: **rollback**, **restart pod**, **scale up**, gated by Discord Approve/Reject.
 4. A fine-tuned small model is the default triage step, measured against the prompted big model.
 5. A reproducible eval with published numbers (see §8), plus a CI gate that blocks regressions.
-6. Running live on one AWS EC2 instance provisioned by Terraform, with a fault-injection CronJob that keeps it
-   producing real incidents.
+6. Deployable on demand to one AWS EC2 instance with Terraform (`apply` before a demo, `destroy` after), where
+   the fault-injection CronJob produces real incidents while it is up.
 7. Every run is traced in Langfuse with cost and latency.
 
 ## 3. Non-goals
@@ -50,15 +50,16 @@ Shortlist).
 ## 5. Constraints
 
 - **Cost:** near zero. AWS new-account credits ($100–200), Langfuse Cloud Hobby (free), local GPU fine-tune,
-  Gemini free tier for the big model (≈ $0), and a Spot instance after credits (≈ $5–10/month).
-- **Live indefinitely, near-free (owner's decision).** No AWS instance is free forever: the Free plan ends after
-  6 months or when credits run out. So everything runs on **one 4 GB ARM instance (t4g.medium class) as a Spot
-  instance** with interruption behavior `stop`, so k3s state on EBS survives. Rough cost ≈ $5–10/month after
-  credits; verify current Spot prices. Fallback if Spot isn't allowed on the Free plan: on-demand t4g.medium on
-  credits, switching to Spot once the account is on the paid plan.
+  Gemini free tier for the big model (≈ $0). AWS runs on Free-plan credits only, so real cost is $0 (§5).
+- **$0, on demand (owner's decision, 2026-12-21; replaces "live indefinitely").** The account stays on the AWS
+  **Free plan**, which never bills the card and closes after 6 months or when credits run out. The stack is
+  brought up with `terraform apply` for demos and interviews and destroyed afterwards. The always-available proof
+  is public Langfuse trace links, a demo video, and Discord screenshots. Instance: **c7i-flex.large** (4 GB, x86,
+  Free-plan credit-eligible); no Spot. The instance terminates itself after a few hours as a safety net against
+  a forgotten `destroy`. After the Free plan ends, demos need a paid account (~$0.10/hour) or run locally.
 - **Memory budget ≈ 2.5–3 GB of 4 GB:** k3s + Prometheus + Alertmanager + Redis + Ollama with a **~0.5B** Q4
   triage model + copilot + demo app + Postgres. Set Prometheus retention short (e.g. 24h).
-- **ARM64:** all images are built multi-arch (amd64 for local k3d, arm64 for AWS) with `docker buildx`.
+- **Multi-arch images** (amd64 + arm64) with `docker buildx`, so the stack runs on x86 or ARM hosts.
 - **Big model: Gemini Flash-tier on the free tier (owner has no key yet).** About $0 per call. Its rate limits
   slow the live eval, which is acceptable. Free-tier data may be used by Google, which is fine for demo data,
   and the README tells real users to use a paid key. The provider stays swappable through config.
@@ -151,14 +152,13 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
 
 - Default VPC, one security group with **no inbound** rules. Access via SSM Session Manager (IAM role on the
   instance), not SSH.
-- One EC2 Spot instance (t4g.medium class, 4 GB ARM, interruption = stop, see §5). `user_data` installs k3s
-  and Helm-installs the stack. All pods use `restartPolicy`/Deployments, so the stack comes back after a Spot
-  stop/start.
+- One on-demand EC2 instance (c7i-flex.large, see §5). `user_data` schedules the self-terminate safety net,
+  installs k3s, and Helm-installs the stack.
 - Secrets (Discord token, API keys, Langfuse keys) live in SSM Parameter Store (standard tier, free), read at
   boot into a k8s Secret.
 - Terraform state in S3 with native S3 locking.
-- AWS Budgets alarm on **actual cost, credits excluded**, at $10/month, to the owner's email (as a Terraform
-  variable, never committed). A second alarm at 80% of remaining credits.
+- AWS Budgets: a gross-usage (credit burn) alarm, so a forgotten instance is noticed, plus a net-cost alarm for
+  after the account leaves the Free plan. Email is a Terraform variable, never committed.
 - Images live on **GHCR** (public). That's free and lets other people `helm install` without AWS credentials.
 - `terraform destroy` fully tears down; documented.
 
@@ -239,7 +239,8 @@ its accuracy is within a few points of the big model. Either way, the numbers ge
 ## 10. Done means
 
 1. `helm install` on a fresh k3d cluster works from the README.
-2. The stack runs on EC2 via `terraform apply` with the chaos CronJob producing real incidents into Discord.
+2. `terraform apply` brings the stack up on EC2, the smoke run produces real incidents in Discord and Langfuse,
+   and `terraform destroy` leaves nothing billable behind.
 3. `eval/REPORT.md` with the §8 numbers, reproducible with one command, headline numbers in the README.
 4. CI green with the replay gate.
 5. Public Langfuse trace links + a short demo video/GIF in the README.

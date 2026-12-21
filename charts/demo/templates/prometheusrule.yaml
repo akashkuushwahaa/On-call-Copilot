@@ -1,0 +1,26 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: demo-alerts
+spec:
+  groups:
+    - name: demo
+      rules:
+        - alert: DemoPodCrashLooping
+          expr: kube_pod_container_status_waiting_reason{namespace="{{ .Release.Namespace }}", reason="CrashLoopBackOff"} == 1
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} is crash looping'
+        - alert: DemoImagePullFailing
+          expr: kube_pod_container_status_waiting_reason{namespace="{{ .Release.Namespace }}", reason=~"ImagePullBackOff|ErrImagePull"} == 1
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} cannot pull its image'
+        - alert: DemoPodNotReady
+          expr: kube_pod_status_ready{namespace="{{ .Release.Namespace }}", condition="false"} == 1
+          for: 2m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} is not ready'

@@ -1,0 +1,55 @@
+# kube-prometheus-stack sized for a single small k3s node.
+# Only what the demo alert rules need: Prometheus, Alertmanager, kube-state-metrics, kubelet scrape.
+grafana:
+  enabled: false
+defaultRules:
+  create: false
+
+# k3s runs these inside the k3s binary; there is nothing to scrape.
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+# Not used by any rule and the apiserver histograms are the biggest memory cost.
+kubeApiServer: {enabled: false}
+nodeExporter: {enabled: false}
+
+prometheus:
+  prometheusSpec:
+    retention: 24h
+    ruleSelectorNilUsesHelmValues: false  # pick up PrometheusRules from any release (demo-alerts)
+    resources:
+      requests: {memory: 200Mi}
+      limits: {memory: 450Mi}
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: {memory: 32Mi}
+      limits: {memory: 64Mi}
+  config:
+    route:
+      group_by: [alertname, namespace, pod]
+      group_wait: 10s
+      repeat_interval: 4h
+      receiver: copilot
+      routes: []  # drop the chart's Watchdog route to the 'null' receiver
+    receivers:
+      - name: copilot
+        webhook_configs:
+          - url: http://oncall-copilot.copilot.svc.cluster.local:8080/alerts
+            send_resolved: false
+
+prometheusOperator:
+  resources:
+    requests: {memory: 48Mi}
+    limits: {memory: 128Mi}
+  prometheusConfigReloader:
+    resources:
+      requests: {memory: 16Mi}
+      limits: {memory: 50Mi}
+
+kube-state-metrics:
+  resources:
+    requests: {memory: 32Mi}
+    limits: {memory: 96Mi}

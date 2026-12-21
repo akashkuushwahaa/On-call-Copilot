@@ -1,0 +1,283 @@
+# On-call Copilot
+
+An in-cluster incident copilot for k3s/Kubernetes. Alertmanager fires a webhook; the copilot gathers
+read-only evidence from the cluster (pod status, events, logs, rollout history), asks Gemini for a diagnosis
+that must quote that evidence verbatim, checks the quotes, and posts the result to Discord.
+
+## Quickstart (local k3d)
+
+### Prerequisites
+
+- Docker (Docker Desktop on Windows/macOS), with about 4 GB of memory for the cluster
+- [k3d](https://k3d.io) 5.x, `kubectl`, `helm` 4.x
+- `bash` (Git Bash on Windows) and Python 3 (stdlib only, for the fault injector)
+- A Discord bot token and channel ID, and a Google AI Studio (Gemini) API key. Google may use free-tier prompts and responses to improve its products, so real users should use a paid key.
+
+### 1. Secrets
+
+```bash
+cp .env.example .env   # .env is gitignored; never commit it
+```
+
+Fill in `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` and `GOOGLE_API_KEY`. The `LANGFUSE_*` keys are optional
+(tracing). `scripts/install-stack.sh` reads only these keys from the file (last occurrence wins, surrounding
+quotes are stripped) and stores them in Secret `oncall-copilot-secrets` in namespace `copilot`.
+
+### 2. Bring the stack up
+
+```bash
+scripts/dev-up.sh
+```
+
+This creates the k3d cluster `oncall` (traefik disabled), builds `oncall-copilot:dev` and `oncall-demo:dev`,
+imports them into the cluster and runs `scripts/install-stack.sh`, which installs:
+
+| Namespace | Release | What |
+|---|---|---|
+| `monitoring` | `kube-prometheus-stack` | Prometheus, Alertmanager (webhook to the copilot), kube-state-metrics; values in `deploy/kube-prometheus-values.yaml` |
+| `copilot` | `oncall-copilot` | the copilot and its Redis (`charts/oncall-copilot`) |
+| `demo` | `demo` | `frontend` → `orders` → `inventory` → `postgres` plus PrometheusRule `demo-alerts` (`charts/demo`) |
+
+First run takes a few minutes (image builds and chart pulls). Check with `kubectl get pods -A`: everything
+should be `Running`. `install-stack.sh` is idempotent, so re-running `dev-up.sh` is safe. After rebuilding
+an image with the same `dev` tag, restart the Deployment (`kubectl -n copilot rollout restart deploy/oncall-copilot`)
+to pick it up.
+
+### 3. Smoke test
+
+```bash
+scripts/smoke.sh                 # all three faults
+scripts/smoke.sh bad_image       # or just one
+```
+
+For each fault (`bad_image`, `bad_deploy_crash`, `bad_probe`, all on Deployment `orders`) it runs
+`chaos/inject.py`, waits up to 5 minutes for a new `incident:*` hash in Redis, prints its `status`,
+`category`, `verified` (1/0), `action` and `target`, then reverts with `kubectl rollout undo` and waits for the
+rollout. Expect a Discord message per fault. A fault takes about 2-3 minutes: alert rules need 1-2 minutes of
+`for:` before firing, plus the scrape interval and the LLM call.
+
+You can also inject by hand:
+
+```bash
+python chaos/inject.py bad_deploy_crash
+python chaos/inject.py bad_deploy_crash --revert
+```
+
+All scripts honor `KUBECTL` (for example `KUBECTL="k3s kubectl"` on a k3s node).
+
+### Tear down
+
+```bash
+k3d cluster delete oncall
+```
+
+## Deploy to AWS (on demand, Free-plan credits)
+
+`infra/` brings the same stack up on one EC2 instance for a demo, and `terraform destroy` removes it afterwards.
+Nothing in it runs permanently. What it creates:
+
+| Resource | Notes |
+|---|---|
+| EC2 `c7i-flex.large` (2 vCPU, 4 GB, x86_64), on demand | Amazon Linux 2023, 30 GB encrypted gp3 root volume, default VPC, public IPv4 for outbound traffic. **Terminates itself `max_hours` (default 4) after each boot.** |
+| Security group `oncall-copilot` | **No inbound rules.** You reach the instance through SSM Session Manager, so there is no SSH key or open port. |
+| IAM role + instance profile | `AmazonSSMManagedInstanceCore`, plus read access to `/oncall-copilot/*` parameters only |
+| 2 AWS Budgets | `oncall-copilot-burn`: gross usage with credits not subtracted, $10/month. `oncall-copilot-cash`: net cost after credits, $1/month. Both email you at 80 %. |
+
+At first boot, `user_data` schedules the self-terminate, installs k3s and Helm (pinned versions), clones this
+repo at `git_ref`, reads the secrets from SSM Parameter Store into a tmpfs file, and runs
+`scripts/install-stack.sh` with the GHCR images at `image_tag` (it keeps its cleaned copy of the secrets in a
+0600 `mktemp` file and deletes it on exit). Secrets never appear in Terraform state,
+`user_data` or the bootstrap log.
+
+### Prerequisites
+
+- Terraform >= 1.11, AWS CLI v2, and the Session Manager plugin
+  (`winget install Amazon.SessionManagerPlugin` on Windows).
+- **The GHCR packages `oncall-copilot` and `oncall-demo` must be public** (GitHub > your profile > Packages >
+  package > Package settings > Change visibility). The instance pulls them anonymously.
+- The `git_ref` must exist on GitHub (pushed), and CI must have pushed images tagged `image_tag`.
+- Run the commands below in Git Bash, from the repo root. Git Bash rewrites arguments that start with `/` into
+  Windows paths, which breaks the `/oncall-copilot/...` parameter names, so first run:
+
+```bash
+export MSYS_NO_PATHCONV=1
+export AWS_REGION=ap-south-1
+```
+
+### 1. One-time bootstrap
+
+Run `aws configure` (or `aws configure sso`) **in your own terminal**. Never paste keys into a chat or a file
+in this repo. Then:
+
+```bash
+# Which plan is the account on? The Free plan never bills your card (see Cost below).
+aws freetier get-account-plan-state --region us-east-1
+# c7i-flex.large should be in this list. Also check that it shows "Free tier eligible" in the EC2 console's
+# launch wizard (ap-south-1).
+aws ec2 describe-instance-types --filters Name=free-tier-eligible,Values=true \
+  --query 'InstanceTypes[].InstanceType' --output text
+
+# State bucket: versioned, all public access blocked.
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+BUCKET=oncall-copilot-tfstate-$ACCOUNT
+aws s3api create-bucket --bucket "$BUCKET" --create-bucket-configuration LocationConstraint=ap-south-1
+aws s3api put-bucket-versioning --bucket "$BUCKET" --versioning-configuration Status=Enabled
+aws s3api put-public-access-block --bucket "$BUCKET" --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+# Secrets as SecureString parameters (standard tier, free). `read -s` keeps values out of shell
+# history and off the screen. Press Enter on an optional LANGFUSE_* key to skip it.
+for key in DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST; do
+  read -rsp "$key: " value; echo
+  [ -n "$value" ] && aws ssm put-parameter --type SecureString --overwrite \
+    --name "/oncall-copilot/$key" --value "$value" >/dev/null
+done
+unset value
+aws ssm get-parameters-by-path --path /oncall-copilot --query 'Parameters[].Name'   # names only
+```
+
+`DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` and `GOOGLE_API_KEY` are required: the bootstrap stops if one is missing.
+
+### 2. Apply
+
+```bash
+export MSYS_NO_PATHCONV=1 AWS_REGION=ap-south-1   # again, if this is a new terminal
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+BUCKET=oncall-copilot-tfstate-$ACCOUNT
+export TF_VAR_budget_email=you@example.com   # never commit it; *.tfvars is gitignored
+terraform -chdir=infra init -backend-config="bucket=$BUCKET"
+# Until plan-1-diagnose-loop is merged, deploy the branch and its images; after that, drop both -var flags
+# (defaults: git_ref=main, image_tag=latest).
+terraform -chdir=infra plan -var git_ref=plan-1-diagnose-loop -var image_tag=plan-1-diagnose-loop
+terraform -chdir=infra apply -var git_ref=plan-1-diagnose-loop -var image_tag=plan-1-diagnose-loop
+```
+
+The plan should show 8 resources to add: the instance, the security group, the IAM role, inline policy,
+policy attachment and instance profile, and 2 budgets. `-var max_hours=8` gives a longer demo window.
+
+### 3. Watch the bootstrap
+
+```bash
+$(terraform -chdir=infra output -raw ssm_command)      # opens a shell on the instance (see the note below)
+sudo tail -f /var/log/oncall-bootstrap.log             # until "bootstrap finished with exit code 0" (~10 min)
+sudo /usr/local/bin/k3s kubectl get pods -A            # everything Running
+free -m                                                # expect under 3 GiB used
+```
+
+In Git Bash, `aws ssm start-session` may fail to attach to the terminal. Prefix it with `winpty`
+(`winpty aws ssm start-session --region ap-south-1 --target <instance_id>`), or run the `ssm_command` output from
+PowerShell.
+
+**If the bootstrap failed** (the log ends with a non-zero exit code), fix the cause (for example a missing
+SSM parameter or a private image), then replace just the instance, with the same `-var` flags as the apply:
+
+```bash
+terraform -chdir=infra apply -replace=aws_instance.this -var git_ref=plan-1-diagnose-loop -var image_tag=plan-1-diagnose-loop
+```
+
+### 4. Live smoke
+
+On the instance:
+
+```bash
+cd /opt/oncall-copilot
+sudo env KUBECTL="/usr/local/bin/k3s kubectl" scripts/smoke.sh
+```
+
+Expect 3 Discord messages and, with the `LANGFUSE_*` parameters set, 3 traces in Langfuse. `smoke.sh` exits
+non-zero if a fault produces no incident or an incident whose `status` is not `diagnosed`.
+
+### 5. The self-terminate safety net
+
+`user_data` runs `shutdown -h +<max_hours*60>` before anything else, and the instance's shutdown behavior is
+`terminate`. It also installs `/var/lib/cloud/scripts/per-boot/00-self-terminate`, which cloud-init runs on
+every later boot, so a reboot or a stop/start re-arms the timer with a fresh `max_hours` window instead of
+clearing it. A forgotten demo burns at most `max_hours` of credits after its last boot. The root volume goes
+with it.
+
+```bash
+sudo shutdown --show                   # on the instance: when it will terminate
+sudo shutdown -c && sudo shutdown -h +120   # push it back: 2 hours from now
+```
+
+After a self-termination, `terraform apply` creates a new instance (Terraform treats a terminated instance as
+gone), and `terraform destroy` still works and removes everything else.
+
+### 6. Destroy and check that nothing billable is left
+
+```bash
+terraform -chdir=infra destroy   # needs TF_VAR_budget_email set, as for apply
+
+# Each of these should print nothing (they cover the whole region, not just this project):
+aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down \
+  --query 'Reservations[].Instances[].[InstanceId,State.Name]' --output text
+aws ec2 describe-volumes --query 'Volumes[].[VolumeId,State,Size]' --output text
+aws ec2 describe-addresses --query 'Addresses[].[PublicIp,AllocationId]' --output text
+aws ec2 describe-network-interfaces --query 'NetworkInterfaces[].[NetworkInterfaceId,Status,Description]' --output text
+```
+
+What stays is free or close to it: the SSM parameters (standard tier, free) and the state bucket (a few KB).
+Remove them when you are done with AWS for good:
+
+```bash
+for key in DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST; do
+  aws ssm delete-parameter --name "/oncall-copilot/$key" 2>/dev/null
+done
+# The bucket is versioned: empty every version first (S3 console > Empty), then
+aws s3api delete-bucket --bucket "$BUCKET"
+```
+
+### Cost
+
+ap-south-1 on-demand list prices, from the AWS Price List API (`AmazonEC2` and `AmazonVPC` offers for
+ap-south-1, effective 2026-12-01) and the [VPC pricing page](https://aws.amazon.com/vpc/pricing/):
+
+| Item | Price | Per hour |
+|---|---|---|
+| `c7i-flex.large` Linux, on demand | $0.08479/hour | $0.0848 |
+| 30 GB gp3 root volume | $0.0912/GB-month (×30 ÷ 730 h) | $0.0037 |
+| Public IPv4 address | $0.005/hour | $0.0050 |
+| **Total while it runs** | | **≈ $0.094/hour** (≈ $0.38 per 4-hour demo) |
+
+When the instance is destroyed, all three stop. The SSM parameters are free, and the state bucket costs
+fractions of a cent. Data transfer is negligible (image pulls are inbound, which is free).
+
+- **$100 of credits ≈ 1,070 demo hours** at $0.094/hour. If tax is also counted against credits (AWS India
+  charges 18 % GST, [AWS tax help](https://aws.amazon.com/tax-help/india/)), it is ≈ $0.11/hour, or about 900 hours.
+- **The Free plan never bills your card.** It closes after 6 months or when the credits run out, whichever
+  comes first ([AWS docs](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)).
+  After that, demos need a paid account (about $0.11/hour including GST) or run locally with `scripts/dev-up.sh`.
+- The budgets only **send email**; they don't stop or delete anything. The self-terminate and `terraform destroy`
+  are what stop the spending.
+
+### Security notes
+
+- IMDSv2 is required, with a hop limit of 1, so pods can't reach the instance role (which can read the secrets).
+  Pods with `hostNetwork: true` are not covered by this; the stack runs none today (node-exporter is disabled).
+- The instance role can read only `/oncall-copilot/*` parameters (an explicit deny overrides the broader
+  `ssm:GetParameter` in `AmazonSSMManagedInstanceCore`), and `kms:Decrypt` is limited to Parameter Store
+  calls for those parameters.
+- The cluster's Secret lives in k3s's datastore on the encrypted root volume, which is deleted with the instance.
+
+## Known gaps
+
+Not tuned here; plan 3's eval owns prompt and model quality.
+
+- **Category labels vary between runs.** Each fault was injected once per environment (fault → diagnosed category):
+  - k3d, 2026-12-17: `bad_image` → `bad_image` ✓; `bad_deploy_crash` → `bad_deploy_crash` ✓;
+    `bad_probe` → `bad_deploy_errors` (the rollback proposal was right).
+  - AWS, 2026-12-21: `bad_image` → `bad_probe` (action `none`); `bad_deploy_crash` → `bad_deploy_errors`
+    (rollback of `orders`); `bad_probe` → `bad_probe` ✓ (rollback).
+  - All 6 fault runs were diagnosed and verified (the quotes were found in the evidence), but the label and
+    action are not reliably right. This is a sample of one run each, not an accuracy figure; plan 3's eval measures it.
+- **Gemini free tier is the bottleneck.** `gemini-flash-latest` (resolved to `gemini-3.8-flash`) has a
+  free-tier quota of 20 requests/day per model, and each incident costs 2 calls (triage + diagnose), so one
+  smoke run plus retries used it up (429 `RESOURCE_EXHAUSTED`). `gemini-3.5-flash` answered, but with
+  frequent 503/504s and 30-90 s per call, so incidents landed after the 5-minute smoke timeout. The chart
+  default is therefore `google_genai:gemini-3.5-flash-lite` (1-2 s per call, full smoke in about 8 minutes).
+  Override with `--set llmModel=...`.
+- **Alerts are processed one at a time.** Each fault raises two alerts (the specific one plus
+  `DemoPodNotReady`). When the LLM is slow, the second one is diagnosed after the fault was reverted and the pod
+  is gone, so it comes back `unknown`. Raise `TIMEOUT_S` for `smoke.sh` if your model is slow.
+- **`chaos/inject.py --revert` is `kubectl rollout undo`**, which flips between the last two revisions.
+  Reverting twice re-applies the fault; check `kubectl -n demo get deploy orders -o yaml` if in doubt.

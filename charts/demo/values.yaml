@@ -1,0 +1,8 @@
+image:
+  repository: ghcr.io/akashkuushwahaa/oncall-demo
+  tag: latest
+  pullPolicy: IfNotPresent
+postgres:
+  image: postgres:17-alpine
+  # Demo-only, NOT a secret: throwaway Postgres on an emptyDir, reachable only in-cluster.
+  password: demo-not-secret

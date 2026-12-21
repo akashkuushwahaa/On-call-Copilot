@@ -1,0 +1,9 @@
+image:
+  repository: ghcr.io/akashkuushwahaa/oncall-copilot
+  tag: latest
+  pullPolicy: IfNotPresent
+llmModel: "google_genai:gemini-3.5-flash-lite"
+watchNamespaces:
+  - demo
+redis:
+  image: redis:8-alpine

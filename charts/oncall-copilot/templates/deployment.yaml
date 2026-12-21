@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oncall-copilot
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oncall-copilot
+  template:
+    metadata:
+      labels:
+        app: oncall-copilot
+    spec:
+      serviceAccountName: oncall-copilot
+      containers:
+        - name: copilot
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+          env:
+            - {name: REDIS_URL, value: "redis://oncall-copilot-redis:6379/0"}
+            - {name: LLM_MODEL, value: {{ .Values.llmModel | quote }}}
+            - {name: WATCH_NAMESPACES, value: {{ join "," .Values.watchNamespaces | quote }}}
+            {{- range $k := list "DISCORD_BOT_TOKEN" "DISCORD_CHANNEL_ID" "GOOGLE_API_KEY" }}
+            - name: {{ $k }}
+              valueFrom:
+                secretKeyRef: {name: oncall-copilot-secrets, key: {{ $k }}}
+            {{- end }}
+            {{- range $k := list "LANGFUSE_PUBLIC_KEY" "LANGFUSE_SECRET_KEY" "LANGFUSE_HOST" }}
+            - name: {{ $k }}
+              valueFrom:
+                secretKeyRef: {name: oncall-copilot-secrets, key: {{ $k }}, optional: true}
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 10
+          resources:
+            requests: {memory: 128Mi}
+            limits: {memory: 256Mi}

@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oncall-copilot-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oncall-copilot-redis
+  template:
+    metadata:
+      labels:
+        app: oncall-copilot-redis
+    spec:
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          ports:
+            - containerPort: 6379
+          resources:
+            requests: {memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oncall-copilot-redis
+spec:
+  type: ClusterIP
+  selector:
+    app: oncall-copilot-redis
+  ports:
+    - port: 6379
+      targetPort: 6379
