@@ -1,30 +1,50 @@
+import asyncio
 import functools
 import logging
 import os
 import threading
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import redis
 from fastapi import FastAPI
 from kubernetes import client, config
 from langchain.chat_models import init_chat_model
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.redis import RedisSaver
+from langgraph.checkpoint.redis.jsonplus_redis import JsonPlusRedisSerializer
 
 from copilot import actions, approvals
+from copilot.bot import make_client
 from copilot.config import Settings
 from copilot.evidence import gather
 from copilot.graph import build_graph
 from copilot.intake import router
-from copilot.notify import format_message, post_message
+from copilot.models import Alert, Diagnosis, Evidence, EvidenceItem, Triage
+from copilot.notify import buttons, format_message, format_outcome, post_message
 from copilot.worker import run_worker
 
 logging.basicConfig(level=logging.INFO)
 
+# Types stored in graph state; the strict checkpoint serde refuses unregistered ones.
+STATE_TYPES = [Alert, Triage, Evidence, EvidenceItem, Diagnosis]
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    s = Settings.from_env()
+
+def make_serde() -> JsonPlusRedisSerializer:
+    return JsonPlusRedisSerializer(allowed_msgpack_modules=STATE_TYPES,
+                                   allowed_json_modules=[("copilot", "models", t.__name__) for t in STATE_TYPES])
+
+
+@dataclass
+class Runtime:
+    r: redis.Redis
+    graph: object
+    post: object
+    callbacks: list
+    run_resume: object  # (iid, decision, actor) -> outcome
+
+
+def build_runtime(s: Settings) -> Runtime:
     r = redis.Redis.from_url(s.redis_url)
     try:
         config.load_incluster_config()
@@ -32,29 +52,57 @@ async def lifespan(app: FastAPI):
         config.load_kube_config()
     core, apps = client.CoreV1Api(), client.AppsV1Api()
     post = functools.partial(post_message, s.discord_token, s.discord_channel_id)
+    saver = RedisSaver(redis_client=r)
+    saver.serde = make_serde()  # RedisSaver hardcodes a permissive serde in __init__
+    saver.setup()  # once per process
     # Bounded calls: with no timeout one hung Gemini request stalls the single worker forever.
     llm = functools.partial(init_chat_model, timeout=90, max_retries=2)
+
+    def notify(st):
+        d = st["diagnosis"]
+        text = format_message(st["incident_id"], st["alert"], d, st["verified"], s.approval_timeout_s // 60)
+        return post(text, components=buttons(st["incident_id"])) if d.action != "none" else post(text)
+
     graph = build_graph(
         llm(s.triage_model), llm(s.llm_model),
         lambda a: gather(a, core, apps, s.evidence_budget_chars),
-        lambda st: post(format_message(st["incident_id"], st["alert"], st["diagnosis"], st["verified"])),
+        notify,
         lambda a, d: actions.execute(a, d, apps, core, r, s, now=datetime.now(UTC)),
         lambda a: actions.wait_resolved(s.alertmanager_url, a.fingerprint, s.recheck_timeout_s),
-        lambda st: post(f"incident {st['incident_id']}: {st['outcome']} {st.get('action_result', '')}".strip()),
-        checkpointer=InMemorySaver(),  # ponytail: in-memory, pending approvals die with the pod; Task 4 swaps in RedisSaver
+        lambda st: post(format_outcome(st, s.recheck_timeout_s // 60), reply_to=st.get("message_id")),
+        checkpointer=saver,
     )
     callbacks = []
     if os.environ.get("LANGFUSE_PUBLIC_KEY"):
         from langfuse.langchain import CallbackHandler
         callbacks = [CallbackHandler()]
-    app.state.settings, app.state.redis = s, r
+
+    def run_resume(iid: str, decision: str, actor: str) -> str:
+        tags = [(r.hget(f"incident:{iid}", k) or b"").decode() for k in ("category", "action")]
+        return approvals.resume(graph, r, iid, decision, actor, callbacks, metadata={"langfuse_tags": tags})
+
+    return Runtime(r, graph, post, callbacks, run_resume)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    s = Settings.from_env()
+    rt = build_runtime(s)
+    app.state.settings, app.state.redis = s, rt.r
     stop = threading.Event()
-    threading.Thread(target=run_worker, args=(r, graph, post, stop, callbacks), daemon=True, kwargs={
+    threading.Thread(target=run_worker, args=(rt.r, rt.graph, rt.post, stop, rt.callbacks), daemon=True, kwargs={
         "approval_timeout_s": s.approval_timeout_s,
-        "resume_fn": lambda iid: approvals.resume(graph, r, iid, "timeout", "timeout", callbacks),
+        "resume_fn": lambda iid: approvals.resume(rt.graph, rt.r, iid, "timeout", "timeout", rt.callbacks),
     }).start()
+    bot = None
+    if s.discord_token:
+        bot = make_client(rt.r, rt.run_resume, s.approver_role_id)
+        bot_task = asyncio.create_task(bot.start(s.discord_token))
     yield
     stop.set()
+    if bot:
+        await bot.close()
+        bot_task.cancel()
 
 
 app = FastAPI(lifespan=lifespan)

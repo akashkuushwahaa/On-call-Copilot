@@ -16,10 +16,11 @@ def _header(iid: str, alert: Alert) -> str:
     return f"🚨 {alert.alertname} · {alert.namespace}/{alert.pod or '-'} · incident {iid}"
 
 
-def format_message(incident_id: str, alert: Alert, d: Diagnosis, verified: bool) -> str:
+def format_message(incident_id: str, alert: Alert, d: Diagnosis, verified: bool, approval_min: int = 30) -> str:
     quotes = [f"```\n{q[:300]}\n```" for q in d.quotes[:3]]
     head = f"{_header(incident_id, alert)}\nCategory: {d.category} · Verified: {'✅' if verified else '⚠️ unverified'}\n"
-    tail = f"\nProposed action: {d.action} {(d.target or '')[:100]} (approval coming in a later version)".replace("  ", " ")
+    tail = "\nProposed action: none" if d.action == "none" else (
+        f"\nProposed action: {d.action} {(d.target or '')[:100]} — approve within {approval_min} min".replace("  ", " "))
     root = f"Root cause: {d.root_cause[:800]}"
     while quotes and len(head + root + "\n" + "\n".join(quotes) + tail) > LIMIT:
         quotes.pop()
@@ -34,12 +35,39 @@ def format_failure(incident_id: str, alert: Alert, error: str) -> str:
     return f"{_header(incident_id, alert)}\n❌ Diagnosis failed: {error}"[:LIMIT]
 
 
-def post_message(token: str, channel_id: str, content: str) -> None:
-    r = httpx.post(
-        f"https://discord.com/api/v10/channels/{channel_id}/messages",
-        headers={"Authorization": f"Bot {token}"}, json={"content": content, "allowed_mentions": {"parse": []}}, timeout=10,
-    )
+def buttons(iid: str) -> list:
+    return [{"type": 1, "components": [
+        {"type": 2, "style": 3, "label": "Approve", "custom_id": f"oc:approve:{iid}"},
+        {"type": 2, "style": 4, "label": "Reject", "custom_id": f"oc:reject:{iid}"},
+    ]}]
+
+
+def format_outcome(s, recheck_min: int = 10) -> str:
+    res = s.get("action_result", "")
+    match s["outcome"]:
+        case "resolved":
+            return f"✅ {res}; alert cleared"
+        case "still_firing":
+            return f"⚠️ {res}; alert still firing after {recheck_min} min"
+        case "action_failed":
+            return f"❌ action failed: {res}"
+        case "rejected":
+            return f"Rejected by {s.get('approver', '')}, no change made"
+        case _:
+            return "Approval expired, no change made"
+
+
+def post_message(token: str, channel_id: str, content: str, components: list | None = None,
+                 reply_to: str | None = None) -> str:
+    body: dict = {"content": content, "allowed_mentions": {"parse": []}}
+    if components:
+        body["components"] = components
+    if reply_to:
+        body["message_reference"] = {"message_id": reply_to}
+    r = httpx.post(f"https://discord.com/api/v10/channels/{channel_id}/messages",
+                   headers={"Authorization": f"Bot {token}"}, json=body, timeout=10)
     r.raise_for_status()
+    return r.json()["id"]
 
 
 def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks: list | None = None,

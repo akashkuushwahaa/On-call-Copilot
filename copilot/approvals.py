@@ -36,11 +36,11 @@ def audit(r, iid: str, event: str, actor: str = "", detail: str = "") -> None:
 
 
 def resume(graph, r, iid: str, decision: Literal["approve", "reject", "timeout"], actor: str,
-           callbacks: list | None = None) -> str:
+           callbacks: list | None = None, metadata: dict | None = None) -> str:
     """Caller must have won claim() (or the sweep) for iid."""
     decided = DECIDED[decision]  # unknown decision: fail before the graph runs
     config = {"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
-              "metadata": {"incident_id": iid, "langfuse_session_id": iid}}
+              "metadata": {"incident_id": iid, "langfuse_session_id": iid, **(metadata or {})}}
     try:
         if "approval" not in graph.get_state(config).next:  # unknown/finished thread would re-run from START
             raise ValueError(f"incident {iid} is not waiting for approval")
