@@ -182,3 +182,11 @@ def test_action_none_refused_without_writes():
     with pytest.raises(ActionRefused):
         execute(alert(), diag("none", "orders"), apps, core, r, S, NOW)
     assert apps.method_calls == [] and core.method_calls == []
+
+
+def test_unsupported_action_refused_without_writes():
+    apps, core, r = mocks()
+    d = Diagnosis.model_construct(category="unknown", root_cause="x", quotes=[], action="bogus", target="orders")
+    with pytest.raises(ActionRefused, match="unsupported"):
+        execute(alert(), d, apps, core, r, S, NOW)
+    assert apps.method_calls == [] and core.method_calls == []
