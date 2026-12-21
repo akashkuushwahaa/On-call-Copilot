@@ -41,19 +41,24 @@ def resume(graph, r, iid: str, decision: Literal["approve", "reject", "timeout"]
     decided = DECIDED[decision]  # unknown decision: fail before the graph runs
     config = {"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
               "metadata": {"incident_id": iid, "langfuse_session_id": iid}}
-    if "approval" not in graph.get_state(config).next:  # unknown/finished thread would re-run from START
-        raise ValueError(f"incident {iid} is not waiting for approval")
     try:
+        if "approval" not in graph.get_state(config).next:  # unknown/finished thread would re-run from START
+            raise ValueError(f"incident {iid} is not waiting for approval")
         st = graph.invoke(Command(resume={"decision": decision, "actor": actor}), config=config)
-    except Exception as e:  # claim is spent: record it, never leave the incident awaiting_approval
+    except Exception as e:  # claim is spent: end the incident, never leave it awaiting_approval
         log.exception("resume failed for %s", iid)
+        why = f"resume failed: {e}"[:500]
         try:
-            r.hset(f"incident:{iid}", mapping={"status": "failed", "error": str(e)[:500]})
+            r.hset(f"incident:{iid}", mapping={"status": "failed", "approver": actor, "error": why})
             r.expire(f"incident:{iid}", INCIDENT_TTL_S)
         except Exception:
             log.exception("could not mark incident %s failed", iid)
         try:
-            audit(r, iid, "action_failed", actor, f"resume failed: {e}"[:500])
+            if decision == "approve":  # the approved write may or may not have run
+                audit(r, iid, decided, actor)
+                audit(r, iid, "action_failed", actor, why)
+            else:
+                audit(r, iid, decided, actor, why)
         except Exception:
             log.exception("could not audit incident %s", iid)
         return "failed"

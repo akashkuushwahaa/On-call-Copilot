@@ -40,12 +40,39 @@ def test_audit_is_capped(fake_redis):
     assert fake_redis.llen("audit") == 1000
 
 
-def test_resume_failure_marks_incident_failed(fake_redis):
-    graph = MagicMock()
+def _audit(r):
+    return [json.loads(x) for x in reversed(r.lrange("audit", 0, -1))]
+
+
+def _paused_graph(**kw):
+    graph = MagicMock(**kw)
     graph.get_state.return_value.next = ("approval",)
+    return graph
+
+
+def test_resume_failure_on_approve_audits_decision_then_failure(fake_redis):
+    graph = _paused_graph()
     graph.invoke.side_effect = ConnectionError("checkpointer down")
     assert resume(graph, fake_redis, "i1", "approve", "alice") == "failed"
     h = fake_redis.hgetall("incident:i1")
     assert h[b"status"] == b"failed" and b"checkpointer down" in h[b"error"]
-    e = json.loads(fake_redis.lindex("audit", 0))
-    assert e["event"] == "action_failed" and e["actor"] == "alice" and "checkpointer down" in e["detail"]
+    a = _audit(fake_redis)
+    assert [(e["event"], e["actor"]) for e in a] == [("approved", "alice"), ("action_failed", "alice")]
+    assert "checkpointer down" in a[1]["detail"]
+
+
+def test_resume_failure_on_reject_never_audits_action_failed(fake_redis):
+    graph = _paused_graph()
+    graph.invoke.side_effect = ConnectionError("checkpointer down")
+    assert resume(graph, fake_redis, "i1", "reject", "bob") == "failed"
+    assert fake_redis.hget("incident:i1", "status") == b"failed"
+    a = _audit(fake_redis)
+    assert [(e["event"], e["actor"]) for e in a] == [("rejected", "bob")] and "checkpointer down" in a[0]["detail"]
+
+
+def test_get_state_failure_still_ends_incident(fake_redis):
+    graph = MagicMock()
+    graph.get_state.side_effect = ConnectionError("redis down")
+    assert resume(graph, fake_redis, "i1", "timeout", "timeout") == "failed"
+    assert fake_redis.hget("incident:i1", "status") == b"failed"
+    assert [e["event"] for e in _audit(fake_redis)] == ["expired"] and graph.invoke.call_count == 0

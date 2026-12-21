@@ -150,10 +150,16 @@ def test_diagnose_fences_evidence_with_random_tag():
     assert tag != re.search(r"<evidence-([0-9a-f]{8})>", h2).group(1)
 
 
-def test_resume_without_pending_approval_raises_and_never_runs(fake_redis):
-    import pytest
-    notify, act = MagicMock(), MagicMock()
+def test_resume_without_pending_approval_fails_and_never_runs(fake_redis):
+    notify, act = MagicMock(return_value="m1"), MagicMock(return_value="rolled back orders")
     g = make(notify=notify, act=act)
-    with pytest.raises(ValueError, match="not waiting"):
-        resume(g, fake_redis, "unknown", "timeout", "timeout")  # e.g. checkpoint lost in a restart
-    assert notify.call_count == 0 and act.call_count == 0 and fake_redis.llen("audit") == 0
+    # e.g. checkpoint lost in a restart: graph must not re-run from START
+    assert resume(g, fake_redis, "unknown", "approve", "alice") == "failed"
+    assert notify.call_count == 0 and act.call_count == 0
+    h = fake_redis.hgetall("incident:unknown")
+    assert h[b"status"] == b"failed" and b"not waiting" in h[b"error"]
+    assert events(fake_redis) == ["approved", "action_failed"]
+    start(g, "i1")
+    resume(g, fake_redis, "i1", "approve", "alice")
+    assert resume(g, fake_redis, "i1", "approve", "alice") == "failed"  # finished thread: no second write
+    assert act.call_count == 1
