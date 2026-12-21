@@ -4,14 +4,14 @@
 # Exits 1 if any fault gets no incident or one whose status is not "diagnosed"/"awaiting_approval"
 # (a wrong category only prints MISS: that is the eval's job).
 # Usage: scripts/smoke.sh [fault ...]   (default: bad_image bad_deploy_crash bad_probe)
-#        scripts/smoke.sh --approve     bad_deploy_crash -> approve via operator CLI -> expect resolved
+#        scripts/smoke.sh --approve     bad_probe -> approve via operator CLI -> expect resolved
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KUBECTL="${KUBECTL:-kubectl}"
 TIMEOUT_S="${TIMEOUT_S:-300}"
 RECHECK_S="${RECHECK_S:-600}"  # chart recheckTimeoutS
 APPROVE=0
-[ "${1:-}" = "--approve" ] && { APPROVE=1; shift; set -- bad_deploy_crash; }
+[ "${1:-}" = "--approve" ] && { APPROVE=1; shift; set -- bad_probe; }
 [ $# -gt 0 ] || set -- bad_image bad_deploy_crash bad_probe
 
 PY=""
@@ -25,14 +25,17 @@ starts_at() { rcli hget "$1" alert_json | tr -d '\r' | sed -n 's/.*"starts_at":"
 
 failed=0
 if [ "$APPROVE" = 1 ]; then
-  fault=$1
-  # undo only if the fault is still live: after a successful approve the copilot's rollback is the current
-  # revision and `rollout undo` would re-inject the fault (this mode only injects bad_deploy_crash)
-  trap '$KUBECTL get deploy/orders -n demo -o jsonpath="{.spec.template.spec.containers[0].env[*].name}" | grep -qw CRASH_ON_START && "$PY" chaos/inject.py "$fault" --revert; $KUBECTL rollout status deploy/orders -n demo --timeout=5m || true' EXIT
+  fault=bad_probe
+  REV='{.metadata.annotations.deployment\.kubernetes\.io/revision}'
+  # Revert (rollout undo) only if the revision is still the injected one. After a successful approve the
+  # copilot's rollback is the current revision and `undo` would re-inject the fault. If the lookup fails, revert anyway.
+  trap 'cur=$($KUBECTL get deploy/orders -n demo -o jsonpath="$REV" 2>/dev/null) || cur=; [ -n "$cur" ] && [ -n "$injected_rev" ] && [ "$cur" != "$injected_rev" ] || "$PY" chaos/inject.py "$fault" --revert || true; $KUBECTL rollout status deploy/orders -n demo --timeout=5m || true' EXIT
   echo "=== approve $fault"
   before="$(incidents)"
   since="$(date -u +%Y-%m-%dT%H:%M:%S)"
+  injected_rev=""
   "$PY" chaos/inject.py "$fault"
+  injected_rev=$($KUBECTL get deploy/orders -n demo -o jsonpath="$REV")
   key=""
   deadline=$(( $(date +%s) + TIMEOUT_S ))
   while [ -z "$key" ] && [ "$(date +%s)" -lt "$deadline" ]; do
@@ -44,7 +47,7 @@ if [ "$APPROVE" = 1 ]; then
   [ -n "$key" ] || { echo "FAIL: no awaiting_approval incident within ${TIMEOUT_S}s"; exit 1; }
   id=${key#incident:}
   echo "incident $id awaiting_approval; approving"
-  $KUBECTL exec -n copilot deploy/oncall-copilot -- python -m copilot.approve "$id" approve
+  $KUBECTL exec -n copilot deploy/oncall-copilot -- python -m copilot.approve "$id" approve || echo "approve CLI exit $?"
   status=""
   deadline=$(( $(date +%s) + RECHECK_S + 60 ))
   while [ "$(date +%s)" -lt "$deadline" ]; do
@@ -55,7 +58,7 @@ if [ "$APPROVE" = 1 ]; then
   echo "status=$status"
   rcli lrange audit 0 4  # LPUSH: newest first
   [ "$status" = resolved ] || { echo "FAIL: status=$status"; exit 1; }
-  $KUBECTL wait --for=condition=Available deploy/orders -n demo --timeout=2m
+  $KUBECTL rollout status deploy/orders -n demo --timeout=2m
   echo "OK approve $fault -> $key"
   exit 0
 fi
