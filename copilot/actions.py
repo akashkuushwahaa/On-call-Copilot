@@ -9,6 +9,10 @@ from copilot.evidence import REVISION, _owner
 from copilot.models import Alert, Diagnosis
 
 
+HASH = "pod-template-hash"
+ROLLED_BACK_FROM = "oncall-copilot/rolled-back-from"  # Deployment annotation: hash of the revision we left
+
+
 class ActionRefused(Exception):
     """The message is the reason a human reads."""
 
@@ -24,16 +28,23 @@ def _rollback(apps, ns, dep, s, now):
         raise ActionRefused(f"{dep} has no previous revision to roll back to")
     # a rollout that re-adopts an old ReplicaSet (undo, repeated deploy) has an old creation time;
     # the Deployment's Progressing condition is bumped on every rollout
+    d = apps.read_namespaced_deployment(dep, ns)
     stamps = [rss[0].metadata.creation_timestamp] + [
-        c.last_update_time for c in apps.read_namespaced_deployment(dep, ns).status.conditions or []
+        c.last_update_time for c in d.status.conditions or []
         if c.type == "Progressing" and c.last_update_time]
     if (now - max(stamps)).total_seconds() > s.rollback_window_s:
         raise ActionRefused(f"no rollout of {dep} in the last {s.rollback_window_s // 60} min")
     prev = rss[1]
+    # never roll back onto the bad revision we last rolled back from (2nd approval, stale click after a human undo)
+    if prev.spec.template.metadata.labels.get(HASH) == (d.metadata.annotations or {}).get(ROLLED_BACK_FROM):
+        raise ActionRefused("would re-apply the revision the copilot rolled back from")
     template = ApiClient().sanitize_for_serialization(prev.spec.template)
-    template["metadata"]["labels"].pop("pod-template-hash", None)
+    template["metadata"]["labels"].pop(HASH, None)
+    ops = [{"op": "replace", "path": "/spec/template", "value": template},
+           {"op": "add", "path": "/metadata/annotations/" + ROLLED_BACK_FROM.replace("/", "~1"),
+            "value": rss[0].spec.template.metadata.labels.get(HASH, "")}]
     return lambda: (
-        apps.patch_namespaced_deployment(dep, ns, [{"op": "replace", "path": "/spec/template", "value": template}]),
+        apps.patch_namespaced_deployment(dep, ns, ops),
         f"rolled back {dep} to rev {_rev(prev)} (image={prev.spec.template.spec.containers[0].image})")[1]
 
 

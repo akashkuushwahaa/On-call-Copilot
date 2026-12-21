@@ -68,7 +68,8 @@ def test_rollback_patches_previous_template():
     apps.patch_namespaced_deployment.assert_called_once()
     name, ns, body = apps.patch_namespaced_deployment.call_args.args
     assert (name, ns) == ("orders", "demo")
-    (op,) = body
+    op, mark = body
+    assert mark == {"op": "add", "path": "/metadata/annotations/oncall-copilot~1rolled-back-from", "value": "h3"}
     assert op["op"] == "replace" and op["path"] == "/spec/template"
     assert op["value"]["metadata"]["labels"] == {"app": "orders"}
     assert op["value"]["spec"]["containers"][0]["image"] == "img2"
@@ -84,8 +85,41 @@ def test_rollback_refused_without_recent_rollout():
 
 def test_rollback_allowed_when_rollout_reused_an_old_replicaset():
     apps, core, r = mocks(rs("o-3", 3, 9000, "img3"), rs("o-2", 2, 9100, "img2"))
-    cond = MagicMock(type="Progressing", last_update_time=NOW - timedelta(minutes=2))
-    apps.read_namespaced_deployment.return_value.status.conditions = [cond]
+    apps.read_namespaced_deployment.return_value.status.conditions = [cond("Progressing", 2)]
+    assert "img2" in execute(alert(), diag("rollback", "orders"), apps, core, r, S, NOW)
+
+
+def cond(type_, age_min):
+    return MagicMock(type=type_, last_update_time=NOW - timedelta(minutes=age_min))
+
+
+def test_rollback_refused_when_progressing_is_older_than_window():
+    apps, core, r = mocks(rs("o-3", 3, 9000, "img3"), rs("o-2", 2, 9100, "img2"))
+    apps.read_namespaced_deployment.return_value.status.conditions = [cond("Progressing", 120)]
+    with pytest.raises(ActionRefused, match="no rollout"):
+        execute(alert(), diag("rollback", "orders"), apps, core, r, S, NOW)
+    apps.patch_namespaced_deployment.assert_not_called()
+
+
+def test_rollback_ignores_recent_non_progressing_condition():
+    apps, core, r = mocks(rs("o-3", 3, 9000, "img3"), rs("o-2", 2, 9100, "img2"))
+    apps.read_namespaced_deployment.return_value.status.conditions = [cond("Available", 1)]
+    with pytest.raises(ActionRefused, match="no rollout"):
+        execute(alert(), diag("rollback", "orders"), apps, core, r, S, NOW)
+    apps.patch_namespaced_deployment.assert_not_called()
+
+
+def test_rollback_refused_onto_revision_the_copilot_rolled_back_from():
+    apps, core, r = mocks(rs("o-3", 3, 1, "img3"), rs("o-2", 2, 100, "img2"))
+    apps.read_namespaced_deployment.return_value.metadata.annotations = {"oncall-copilot/rolled-back-from": "h2"}
+    with pytest.raises(ActionRefused, match="rolled back from"):
+        execute(alert(), diag("rollback", "orders"), apps, core, r, S, NOW)
+    apps.patch_namespaced_deployment.assert_not_called()
+
+
+def test_rollback_allowed_when_annotation_names_a_different_revision():
+    apps, core, r = mocks(rs("o-3", 3, 1, "img3"), rs("o-2", 2, 100, "img2"))
+    apps.read_namespaced_deployment.return_value.metadata.annotations = {"oncall-copilot/rolled-back-from": "h9"}
     assert "img2" in execute(alert(), diag("rollback", "orders"), apps, core, r, S, NOW)
 
 
