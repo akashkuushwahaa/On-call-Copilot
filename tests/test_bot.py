@@ -22,3 +22,68 @@ def test_redis_serde_revives_state_types_strictly(caplog):
     s, d = make_serde(), Diagnosis(category="oom", root_cause="r", quotes=[], action="none", target=None)
     assert s._revive_if_needed(s.loads_typed(s.dumps_typed({"d": d}))) == {"d": d}
     assert "allowlist" not in caplog.text
+
+
+# --- on_interaction handler ---
+import asyncio
+import time
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import discord
+
+from copilot.approvals import register
+from copilot.bot import make_client
+
+
+def click(fake_redis, roles=(9,), author=7, register_it=True, edit_fails=False, content="x"):
+    spy = Mock()
+    c = make_client(fake_redis, spy, "9")
+    c._connection.user = SimpleNamespace(id=7)
+    if register_it:
+        register(fake_redis, "i1", time.time() + 60)
+    resp = SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock(side_effect=OSError("400") if edit_fails else None))
+    i = SimpleNamespace(type=discord.InteractionType.component, data={"custom_id": "oc:approve:i1"},
+                        message=SimpleNamespace(author=SimpleNamespace(id=author), content=content),
+                        user=SimpleNamespace(roles=[SimpleNamespace(id=r) for r in roles]), response=resp)
+
+    async def go():
+        await c.on_interaction(i)
+        await asyncio.sleep(0.2)  # let the to_thread task run
+    asyncio.run(go())
+    return spy, resp
+
+
+def test_click_without_role_is_refused_and_audited(fake_redis):
+    spy, resp = click(fake_redis, roles=(5,))
+    spy.assert_not_called()
+    assert resp.send_message.call_args.kwargs["ephemeral"] is True
+    assert b"unauthorized_click" in fake_redis.lrange("audit", 0, -1)[0]
+
+
+def test_click_on_unregistered_incident_is_handled(fake_redis):
+    spy, resp = click(fake_redis, register_it=False)
+    spy.assert_not_called()
+    assert resp.send_message.call_args.kwargs["ephemeral"] is True
+
+
+def test_click_on_foreign_message_is_ignored(fake_redis):
+    spy, _ = click(fake_redis, author=8)
+    spy.assert_not_called()
+
+
+def test_approved_click_edits_then_resumes_once(fake_redis):
+    spy, resp = click(fake_redis)
+    resp.edit_message.assert_awaited_once()
+    spy.assert_called_once()
+    assert spy.call_args.args[:2] == ("i1", "approve")
+
+
+def test_failed_edit_still_resumes(fake_redis):
+    spy, _ = click(fake_redis, edit_fails=True)
+    spy.assert_called_once()
+
+
+def test_edited_content_fits_discord_limit(fake_redis):
+    _, resp = click(fake_redis, content="x" * 2000)
+    assert len(resp.edit_message.call_args.kwargs["content"]) <= 2000

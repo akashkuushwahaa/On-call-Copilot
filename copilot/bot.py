@@ -54,7 +54,11 @@ def make_client(r, run_resume: Callable[[str, str, str], None], approver_role_id
                                           ephemeral=True)
             return
         verb = "Approved" if decision == "approve" else "Rejected"
-        await i.response.edit_message(content=f"{i.message.content}\n{verb} by {i.user}", view=None)
+        suffix = f"\n{verb} by {i.user}"[:200]
+        try:
+            await i.response.edit_message(content=i.message.content[:2000 - len(suffix)] + suffix, view=None)
+        except Exception:  # the claim is spent: resume must still run
+            log.exception("could not edit message for %s", iid)
         task = asyncio.create_task(asyncio.to_thread(run_resume, iid, decision, str(i.user)))
         task.add_done_callback(lambda t: t.exception() and log.error("resume task failed", exc_info=t.exception()))
 
