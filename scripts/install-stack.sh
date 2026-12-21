@@ -47,6 +47,7 @@ k wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --t
 
 echo "==> secret oncall-copilot-secrets into copilot"
 k create namespace copilot --dry-run=client -o yaml | k apply -f -
+k create namespace demo --dry-run=client -o yaml | k apply -f -  # write Role lives here; must exist before the copilot chart
 clean_env="$(mktemp)"  # mode 0600, outside the repo
 trap 'rm -f "$clean_env"' EXIT
 clean_secrets > "$clean_env"
