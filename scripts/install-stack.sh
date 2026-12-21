@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 KUBECTL="${KUBECTL:-kubectl}"
 KPS_VERSION=96.5.0
 REQUIRED_KEYS="DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY"
-SECRET_KEYS="$REQUIRED_KEYS LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST"
+SECRET_KEYS="$REQUIRED_KEYS DISCORD_APPROVER_ROLE_ID LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST"
 
 k() { $KUBECTL "$@"; }  # unquoted on purpose: KUBECTL may be two words
 
@@ -55,8 +55,12 @@ k -n copilot create secret generic oncall-copilot-secrets --from-env-file="$clea
 rm -f "$clean_env"
 
 echo "==> oncall-copilot into copilot"
+# Re-run: a changed secret only takes effect on a restart. First install needs none.
+existed=0
+k -n copilot get deploy/oncall-copilot >/dev/null 2>&1 && existed=1
 helm upgrade --install oncall-copilot charts/oncall-copilot -n copilot \
   --set image.repository="${IMAGE_PREFIX}oncall-copilot" --set image.tag="$TAG" --wait --timeout 5m
+[ "$existed" = 0 ] || k -n copilot rollout restart deploy/oncall-copilot
 
 echo "==> demo into demo"
 helm upgrade --install demo charts/demo -n demo --create-namespace \

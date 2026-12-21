@@ -27,3 +27,32 @@ subjects:
   - kind: ServiceAccount
     name: oncall-copilot
     namespace: {{ .Release.Namespace }}
+{{- range $ns := .Values.actions.namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oncall-copilot-write
+  namespace: {{ $ns }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oncall-copilot-write
+  namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: oncall-copilot-write
+subjects:
+  - kind: ServiceAccount
+    name: oncall-copilot
+    namespace: {{ $.Release.Namespace }}
+{{- end }}

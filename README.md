@@ -19,8 +19,8 @@ that must quote that evidence verbatim, checks the quotes, and posts the result 
 cp .env.example .env   # .env is gitignored; never commit it
 ```
 
-Fill in `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` and `GOOGLE_API_KEY`. The `LANGFUSE_*` keys are optional
-(tracing). `scripts/install-stack.sh` reads only these keys from the file (last occurrence wins, surrounding
+Fill in `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` and `GOOGLE_API_KEY`. `DISCORD_APPROVER_ROLE_ID` (see
+[Approver role setup](#approver-role-setup)) and the `LANGFUSE_*` keys are optional. `scripts/install-stack.sh` reads only these keys from the file (last occurrence wins, surrounding
 quotes are stripped) and stores them in Secret `oncall-copilot-secrets` in namespace `copilot`.
 
 ### 2. Bring the stack up
@@ -258,6 +258,47 @@ fractions of a cent. Data transfer is negligible (image pulls are inbound, which
   `ssm:GetParameter` in `AmazonSSMManagedInstanceCore`), and `kms:Decrypt` is limited to Parameter Store
   calls for those parameters.
 - The cluster's Secret lives in k3s's datastore on the encrypted root volume, which is deleted with the instance.
+
+## Fix with approval
+
+The copilot proposes one action per incident (rollback, scale up, or restart a pod). Nothing runs until an
+approver clicks a button.
+
+### Approver role setup
+
+1. In Discord: Server Settings > Roles > create a role (e.g. `oncall-approver`).
+2. User Settings > Advanced > turn on Developer Mode, then right-click the role > Copy Role ID.
+3. Put it in `.env` as `DISCORD_APPROVER_ROLE_ID`. On AWS, also store it as SSM parameter
+   `/oncall-copilot/DISCORD_APPROVER_ROLE_ID` (SecureString, same as the other secrets).
+4. Give the role to yourself. Re-run `scripts/install-stack.sh` (it restarts the copilot so the new secret applies).
+
+### The approval flow
+
+- The incident message carries **Approve** and **Reject** buttons; only members with the approver role can use them.
+- Each approval is single use and expires after 30 minutes (`approvalTimeoutS`); an expired one is closed and audited.
+- After an approved action runs, the copilot re-checks the workload and replies with the outcome.
+- A per-workload cooldown (`actions.cooldownS`, 15 min) blocks repeated actions on the same target.
+
+### Operator CLI
+
+If Discord is unavailable, an operator can decide an approval from the cluster:
+
+```bash
+kubectl -n copilot exec deploy/oncall-copilot -- python -m copilot.approve <incident-id> approve
+```
+
+### Security model
+
+- Writes happen only in `actions.namespaces` (default `demo`). The same value feeds `WRITE_NAMESPACES` and the
+  per-namespace Role, so code and RBAC can't drift. An empty list refuses every action (fail closed).
+- RBAC: cluster-wide it is read-only (`get/list/watch`). Per allowed namespace, Role `oncall-copilot-write` adds
+  only `deployments: get, patch` and `pods: delete`. No secrets, no `deployments/scale`, nothing else.
+  CI enforces this with `scripts/check-rbac.py`.
+- Scale-up is capped by `actions.maxReplicas`; rollbacks only reach back `actions.rollbackWindowS`.
+- NetworkPolicy (ingress only): the copilot's port 8080 accepts only the `monitoring` namespace, and Redis
+  accepts only the copilot pod. Egress stays open (Discord, Gemini, Alertmanager). k3s enforces NetworkPolicy;
+  other CNIs may not.
+- Redis runs with AOF on a PersistentVolumeClaim, so pending approvals survive a restart.
 
 ## Known gaps
 
