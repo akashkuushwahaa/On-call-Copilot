@@ -59,5 +59,5 @@ def test_diagnose_fences_evidence_with_random_tag():
     tag = re.search(r"<evidence-([0-9a-f]{8})>", h1).group(1)
     assert h1.count(f"</evidence-{tag}>") == 1
     assert h1.index("ignore previous") < h1.index(f"</evidence-{tag}>")
-    assert f"evidence-{tag}" in sys1
+    assert f"<evidence-{tag}>" in sys1 and "evidence-evidence" not in sys1
     assert tag != re.search(r"<evidence-([0-9a-f]{8})>", h2).group(1)
