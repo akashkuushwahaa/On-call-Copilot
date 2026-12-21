@@ -47,9 +47,9 @@ k wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --t
 
 echo "==> secret oncall-copilot-secrets into copilot"
 k create namespace copilot --dry-run=client -o yaml | k apply -f -
-clean_env=".secrets.env.$$"
+clean_env="$(mktemp)"  # mode 0600, outside the repo
 trap 'rm -f "$clean_env"' EXIT
-(umask 077; clean_secrets > "$clean_env")
+clean_secrets > "$clean_env"
 k -n copilot create secret generic oncall-copilot-secrets --from-env-file="$clean_env" \
   --dry-run=client -o yaml | k apply -f -
 rm -f "$clean_env"

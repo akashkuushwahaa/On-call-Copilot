@@ -24,12 +24,22 @@ variable "git_ref" {
   description = "Branch or tag of the public repo that the instance installs from."
   type        = string
   default     = "main"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.git_ref))
+    error_message = "git_ref may only contain letters, digits, '.', '_', '/' and '-'."
+  }
 }
 
 variable "image_tag" {
   description = "Tag of the GHCR images. Keep it in step with git_ref."
   type        = string
   default     = "latest"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.image_tag))
+    error_message = "image_tag may only contain letters, digits, '.', '_', '/' and '-'."
+  }
 }
 
 variable "budget_email" {

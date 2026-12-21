@@ -78,14 +78,15 @@ Nothing in it runs permanently. What it creates:
 
 | Resource | Notes |
 |---|---|
-| EC2 `c7i-flex.large` (2 vCPU, 4 GB, x86_64), on demand | Amazon Linux 2023, 30 GB encrypted gp3 root volume, default VPC, public IPv4 for outbound traffic. **Terminates itself `max_hours` (default 4) after first boot.** |
+| EC2 `c7i-flex.large` (2 vCPU, 4 GB, x86_64), on demand | Amazon Linux 2023, 30 GB encrypted gp3 root volume, default VPC, public IPv4 for outbound traffic. **Terminates itself `max_hours` (default 4) after each boot.** |
 | Security group `oncall-copilot` | **No inbound rules.** You reach the instance through SSM Session Manager, so there is no SSH key or open port. |
 | IAM role + instance profile | `AmazonSSMManagedInstanceCore`, plus read access to `/oncall-copilot/*` parameters only |
 | 2 AWS Budgets | `oncall-copilot-burn`: gross usage with credits not subtracted, $10/month. `oncall-copilot-cash`: net cost after credits, $1/month. Both email you at 80 %. |
 
 At first boot, `user_data` schedules the self-terminate, installs k3s and Helm (pinned versions), clones this
 repo at `git_ref`, reads the secrets from SSM Parameter Store into a tmpfs file, and runs
-`scripts/install-stack.sh` with the GHCR images at `image_tag`. Secrets never appear in Terraform state,
+`scripts/install-stack.sh` with the GHCR images at `image_tag` (it keeps its cleaned copy of the secrets in a
+0600 `mktemp` file and deletes it on exit). Secrets never appear in Terraform state,
 `user_data` or the bootstrap log.
 
 ### Prerequisites
@@ -140,6 +141,9 @@ aws ssm get-parameters-by-path --path /oncall-copilot --query 'Parameters[].Name
 ### 2. Apply
 
 ```bash
+export MSYS_NO_PATHCONV=1 AWS_REGION=ap-south-1   # again, if this is a new terminal
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+BUCKET=oncall-copilot-tfstate-$ACCOUNT
 export TF_VAR_budget_email=you@example.com   # never commit it; *.tfvars is gitignored
 terraform -chdir=infra init -backend-config="bucket=$BUCKET"
 # Until plan-1-diagnose-loop is merged, deploy the branch and its images; after that, drop both -var flags
@@ -154,10 +158,21 @@ policy attachment and instance profile, and 2 budgets. `-var max_hours=8` gives 
 ### 3. Watch the bootstrap
 
 ```bash
-$(terraform -chdir=infra output -raw ssm_command)      # opens a shell on the instance
+$(terraform -chdir=infra output -raw ssm_command)      # opens a shell on the instance (see the note below)
 sudo tail -f /var/log/oncall-bootstrap.log             # until "bootstrap finished with exit code 0" (~10 min)
 sudo /usr/local/bin/k3s kubectl get pods -A            # everything Running
 free -m                                                # expect under 3 GiB used
+```
+
+In Git Bash, `aws ssm start-session` may fail to attach to the terminal. Prefix it with `winpty`
+(`winpty aws ssm start-session --region ap-south-1 --target <instance_id>`), or run the `ssm_command` output from
+PowerShell.
+
+**If the bootstrap failed** (the log ends with a non-zero exit code), fix the cause (for example a missing
+SSM parameter or a private image), then replace just the instance, with the same `-var` flags as the apply:
+
+```bash
+terraform -chdir=infra apply -replace=aws_instance.this -var git_ref=plan-1-diagnose-loop -var image_tag=plan-1-diagnose-loop
 ```
 
 ### 4. Live smoke
@@ -175,7 +190,10 @@ non-zero if a fault produces no incident or an incident whose `status` is not `d
 ### 5. The self-terminate safety net
 
 `user_data` runs `shutdown -h +<max_hours*60>` before anything else, and the instance's shutdown behavior is
-`terminate`, so a forgotten demo burns at most `max_hours` of credits. The root volume goes with it.
+`terminate`. It also installs `/var/lib/cloud/scripts/per-boot/00-self-terminate`, which cloud-init runs on
+every later boot, so a reboot or a stop/start re-arms the timer with a fresh `max_hours` window instead of
+clearing it. A forgotten demo burns at most `max_hours` of credits after its last boot. The root volume goes
+with it.
 
 ```bash
 sudo shutdown --show                   # on the instance: when it will terminate

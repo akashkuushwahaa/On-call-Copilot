@@ -1,7 +1,12 @@
 #!/bin/bash
 # Safety net first: with instance_initiated_shutdown_behavior = "terminate", this deletes the instance and
-# its disk ${max_minutes} minutes after first boot. If it can't be scheduled, power off (= terminate) now.
+# its disk ${max_minutes} minutes after boot. If it can't be scheduled, power off (= terminate) now.
 shutdown -h +${max_minutes} || poweroff
+# A reboot or stop/start clears the schedule, and this script runs only once per instance, so re-arm it
+# on every later boot through cloud-init's per-boot scripts. Fail closed here too.
+{ mkdir -p /var/lib/cloud/scripts/per-boot &&
+  printf '#!/bin/sh\nshutdown -h +${max_minutes} || poweroff\n' >/var/lib/cloud/scripts/per-boot/00-self-terminate &&
+  chmod 0755 /var/lib/cloud/scripts/per-boot/00-self-terminate; } || poweroff
 
 # First boot of the k3s node. cloud-init runs this as root, once per instance.
 # Never add "set -x" here: the log must not contain secret values.
@@ -31,8 +36,8 @@ dnf install -y git tar
 echo "==> k3s $K3S_VERSION"
 # The installer from the same tag; it picks the binary for this arch and checks its sha256.
 curl -fsSL --retry 5 "https://raw.githubusercontent.com/k3s-io/k3s/$${K3S_VERSION/+/%2B}/install.sh" -o "$work/k3s.sh"
-# AL2023 runs SELinux in permissive mode, so the k3s policy RPM is not needed.
-INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_SKIP_SELINUX_RPM=true sh "$work/k3s.sh" server --disable traefik
+# AL2023 runs SELinux in permissive mode, so the k3s policy RPM is not needed; a missing policy only warns.
+INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_SKIP_SELINUX_RPM=true INSTALL_K3S_SELINUX_WARN=true sh "$work/k3s.sh" server --disable traefik
 timeout 300 bash -c 'until k3s kubectl wait --for=condition=Ready node --all --timeout=10s; do sleep 5; done'
 
 echo "==> helm $HELM_VERSION ($ARCH)"
