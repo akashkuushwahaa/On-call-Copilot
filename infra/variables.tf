@@ -1,0 +1,50 @@
+variable "region" {
+  type    = string
+  default = "ap-south-1"
+}
+
+variable "instance_type" {
+  description = "x86_64 with at least 4 GB. c7i-flex.large is on the Free plan's eligible list."
+  type        = string
+  default     = "c7i-flex.large"
+}
+
+variable "max_hours" {
+  description = "The instance terminates itself this many hours after first boot (forgotten-destroy safety net)."
+  type        = number
+  default     = 4
+
+  validation {
+    condition     = var.max_hours >= 1 && floor(var.max_hours) == var.max_hours
+    error_message = "max_hours must be a whole number, at least 1."
+  }
+}
+
+variable "git_ref" {
+  description = "Branch or tag of the public repo that the instance installs from."
+  type        = string
+  default     = "main"
+}
+
+variable "image_tag" {
+  description = "Tag of the GHCR images. Keep it in step with git_ref."
+  type        = string
+  default     = "latest"
+}
+
+variable "budget_email" {
+  description = "Where budget alerts go. Set TF_VAR_budget_email; never commit it."
+  type        = string
+}
+
+variable "burn_budget_usd" {
+  description = "Monthly budget on gross usage (credits not subtracted): catches a forgotten instance."
+  type        = number
+  default     = 10
+}
+
+variable "cash_budget_usd" {
+  description = "Monthly budget on net cost after credits: any real spend once off the Free plan."
+  type        = number
+  default     = 1
+}

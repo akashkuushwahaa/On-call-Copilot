@@ -9,7 +9,7 @@ that must quote that evidence verbatim, checks the quotes, and posts the result 
 ### Prerequisites
 
 - Docker (Docker Desktop on Windows/macOS), with about 4 GB of memory for the cluster
-- [k3d](https://k3d.io) 5.x, `kubectl`, `helm` 3.x
+- [k3d](https://k3d.io) 5.x, `kubectl`, `helm` 4.x
 - `bash` (Git Bash on Windows) and Python 3 (stdlib only, for the fault injector)
 - A Discord bot token and channel ID, and a Google AI Studio (Gemini) API key
 
@@ -70,6 +70,176 @@ All scripts honor `KUBECTL` (for example `KUBECTL="k3s kubectl"` on a k3s node).
 ```bash
 k3d cluster delete oncall
 ```
+
+## Deploy to AWS (on demand, Free-plan credits)
+
+`infra/` brings the same stack up on one EC2 instance for a demo, and `terraform destroy` removes it afterwards.
+Nothing in it runs permanently. What it creates:
+
+| Resource | Notes |
+|---|---|
+| EC2 `c7i-flex.large` (2 vCPU, 4 GB, x86_64), on demand | Amazon Linux 2023, 30 GB encrypted gp3 root volume, default VPC, public IPv4 for outbound traffic. **Terminates itself `max_hours` (default 4) after first boot.** |
+| Security group `oncall-copilot` | **No inbound rules.** You reach the instance through SSM Session Manager, so there is no SSH key or open port. |
+| IAM role + instance profile | `AmazonSSMManagedInstanceCore`, plus read access to `/oncall-copilot/*` parameters only |
+| 2 AWS Budgets | `oncall-copilot-burn`: gross usage with credits not subtracted, $10/month. `oncall-copilot-cash`: net cost after credits, $1/month. Both email you at 80 %. |
+
+At first boot, `user_data` schedules the self-terminate, installs k3s and Helm (pinned versions), clones this
+repo at `git_ref`, reads the secrets from SSM Parameter Store into a tmpfs file, and runs
+`scripts/install-stack.sh` with the GHCR images at `image_tag`. Secrets never appear in Terraform state,
+`user_data` or the bootstrap log.
+
+### Prerequisites
+
+- Terraform >= 1.11, AWS CLI v2, and the Session Manager plugin
+  (`winget install Amazon.SessionManagerPlugin` on Windows).
+- **The GHCR packages `oncall-copilot` and `oncall-demo` must be public** (GitHub > your profile > Packages >
+  package > Package settings > Change visibility). The instance pulls them anonymously.
+- The `git_ref` must exist on GitHub (pushed), and CI must have pushed images tagged `image_tag`.
+- Run the commands below in Git Bash, from the repo root. Git Bash rewrites arguments that start with `/` into
+  Windows paths, which breaks the `/oncall-copilot/...` parameter names, so first run:
+
+```bash
+export MSYS_NO_PATHCONV=1
+export AWS_REGION=ap-south-1
+```
+
+### 1. One-time bootstrap
+
+Run `aws configure` (or `aws configure sso`) **in your own terminal**. Never paste keys into a chat or a file
+in this repo. Then:
+
+```bash
+# Which plan is the account on? The Free plan never bills your card (see Cost below).
+aws freetier get-account-plan-state --region us-east-1
+# c7i-flex.large should be in this list. Also check that it shows "Free tier eligible" in the EC2 console's
+# launch wizard (ap-south-1).
+aws ec2 describe-instance-types --filters Name=free-tier-eligible,Values=true \
+  --query 'InstanceTypes[].InstanceType' --output text
+
+# State bucket: versioned, all public access blocked.
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+BUCKET=oncall-copilot-tfstate-$ACCOUNT
+aws s3api create-bucket --bucket "$BUCKET" --create-bucket-configuration LocationConstraint=ap-south-1
+aws s3api put-bucket-versioning --bucket "$BUCKET" --versioning-configuration Status=Enabled
+aws s3api put-public-access-block --bucket "$BUCKET" --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+# Secrets as SecureString parameters (standard tier, free). `read -s` keeps values out of shell
+# history and off the screen. Press Enter on an optional LANGFUSE_* key to skip it.
+for key in DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST; do
+  read -rsp "$key: " value; echo
+  [ -n "$value" ] && aws ssm put-parameter --type SecureString --overwrite \
+    --name "/oncall-copilot/$key" --value "$value" >/dev/null
+done
+unset value
+aws ssm get-parameters-by-path --path /oncall-copilot --query 'Parameters[].Name'   # names only
+```
+
+`DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` and `GOOGLE_API_KEY` are required: the bootstrap stops if one is missing.
+
+### 2. Apply
+
+```bash
+export TF_VAR_budget_email=you@example.com   # never commit it; *.tfvars is gitignored
+terraform -chdir=infra init -backend-config="bucket=$BUCKET"
+# Until plan-1-diagnose-loop is merged, deploy the branch and its images; after that, drop both -var flags
+# (defaults: git_ref=main, image_tag=latest).
+terraform -chdir=infra plan -var git_ref=plan-1-diagnose-loop -var image_tag=plan-1-diagnose-loop
+terraform -chdir=infra apply -var git_ref=plan-1-diagnose-loop -var image_tag=plan-1-diagnose-loop
+```
+
+The plan should show 8 resources to add: the instance, the security group, the IAM role, inline policy,
+policy attachment and instance profile, and 2 budgets. `-var max_hours=8` gives a longer demo window.
+
+### 3. Watch the bootstrap
+
+```bash
+$(terraform -chdir=infra output -raw ssm_command)      # opens a shell on the instance
+sudo tail -f /var/log/oncall-bootstrap.log             # until "bootstrap finished with exit code 0" (~10 min)
+sudo /usr/local/bin/k3s kubectl get pods -A            # everything Running
+free -m                                                # expect under 3 GiB used
+```
+
+### 4. Live smoke
+
+On the instance:
+
+```bash
+cd /opt/oncall-copilot
+sudo env KUBECTL="/usr/local/bin/k3s kubectl" scripts/smoke.sh
+```
+
+Expect 3 Discord messages and, with the `LANGFUSE_*` parameters set, 3 traces in Langfuse. `smoke.sh` exits
+non-zero if a fault produces no incident or an incident whose `status` is not `diagnosed`.
+
+### 5. The self-terminate safety net
+
+`user_data` runs `shutdown -h +<max_hours*60>` before anything else, and the instance's shutdown behavior is
+`terminate`, so a forgotten demo burns at most `max_hours` of credits. The root volume goes with it.
+
+```bash
+sudo shutdown --show                   # on the instance: when it will terminate
+sudo shutdown -c && sudo shutdown -h +120   # push it back: 2 hours from now
+```
+
+After a self-termination, `terraform apply` creates a new instance (Terraform treats a terminated instance as
+gone), and `terraform destroy` still works and removes everything else.
+
+### 6. Destroy and check that nothing billable is left
+
+```bash
+terraform -chdir=infra destroy   # needs TF_VAR_budget_email set, as for apply
+
+# Each of these should print nothing (they cover the whole region, not just this project):
+aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down \
+  --query 'Reservations[].Instances[].[InstanceId,State.Name]' --output text
+aws ec2 describe-volumes --query 'Volumes[].[VolumeId,State,Size]' --output text
+aws ec2 describe-addresses --query 'Addresses[].[PublicIp,AllocationId]' --output text
+aws ec2 describe-network-interfaces --query 'NetworkInterfaces[].[NetworkInterfaceId,Status,Description]' --output text
+```
+
+What stays is free or close to it: the SSM parameters (standard tier, free) and the state bucket (a few KB).
+Remove them when you are done with AWS for good:
+
+```bash
+for key in DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST; do
+  aws ssm delete-parameter --name "/oncall-copilot/$key" 2>/dev/null
+done
+# The bucket is versioned: empty every version first (S3 console > Empty), then
+aws s3api delete-bucket --bucket "$BUCKET"
+```
+
+### Cost
+
+ap-south-1 on-demand list prices, from the AWS Price List API (`AmazonEC2` and `AmazonVPC` offers for
+ap-south-1, effective 2026-12-01) and the [VPC pricing page](https://aws.amazon.com/vpc/pricing/):
+
+| Item | Price | Per hour |
+|---|---|---|
+| `c7i-flex.large` Linux, on demand | $0.08479/hour | $0.0848 |
+| 30 GB gp3 root volume | $0.0912/GB-month (×30 ÷ 730 h) | $0.0037 |
+| Public IPv4 address | $0.005/hour | $0.0050 |
+| **Total while it runs** | | **≈ $0.094/hour** (≈ $0.38 per 4-hour demo) |
+
+When the instance is destroyed, all three stop. The SSM parameters are free, and the state bucket costs
+fractions of a cent. Data transfer is negligible (image pulls are inbound, which is free).
+
+- **$100 of credits ≈ 1,070 demo hours** at $0.094/hour. If tax is also counted against credits (AWS India
+  charges 18 % GST, [AWS tax help](https://aws.amazon.com/tax-help/india/)), it is ≈ $0.11/hour, or about 900 hours.
+- **The Free plan never bills your card.** It closes after 6 months or when the credits run out, whichever
+  comes first ([AWS docs](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)).
+  After that, demos need a paid account (about $0.11/hour including GST) or run locally with `scripts/dev-up.sh`.
+- The budgets only **send email**; they don't stop or delete anything. The self-terminate and `terraform destroy`
+  are what stop the spending.
+
+### Security notes
+
+- IMDSv2 is required, with a hop limit of 1, so pods can't reach the instance role (which can read the secrets).
+  Pods with `hostNetwork: true` are not covered by this; the stack runs none today (node-exporter is disabled).
+- The instance role can read only `/oncall-copilot/*` parameters (an explicit deny overrides the broader
+  `ssm:GetParameter` in `AmazonSSMManagedInstanceCore`), and `kms:Decrypt` is limited to Parameter Store
+  calls for those parameters.
+- The cluster's Secret lives in k3s's datastore on the encrypted root volume, which is deleted with the instance.
 
 ## Known gaps
 

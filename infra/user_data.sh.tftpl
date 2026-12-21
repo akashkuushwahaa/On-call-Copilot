@@ -1,0 +1,79 @@
+#!/bin/bash
+# Safety net first: with instance_initiated_shutdown_behavior = "terminate", this deletes the instance and
+# its disk ${max_minutes} minutes after first boot. If it can't be scheduled, power off (= terminate) now.
+shutdown -h +${max_minutes} || poweroff
+
+# First boot of the k3s node. cloud-init runs this as root, once per instance.
+# Never add "set -x" here: the log must not contain secret values.
+set -euo pipefail
+exec >>/var/log/oncall-bootstrap.log 2>&1
+
+K3S_VERSION='v1.37.3+k3s1'
+HELM_VERSION='v4.3.3'
+case "$(uname -m)" in
+  x86_64) ARCH=amd64 HELM_SHA256='6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656' ;;
+  aarch64) ARCH=arm64 HELM_SHA256='4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637' ;;
+  *) echo "unsupported architecture $(uname -m)"; exit 1 ;;
+esac
+
+export HOME=/root # cloud-init may leave it unset; helm and git want it
+export PATH="/usr/local/bin:$PATH"
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+export AWS_DEFAULT_REGION='${region}'
+
+work="$(mktemp -d -p /run)" # tmpfs, mode 0700: the secrets file never touches the disk
+trap 'rc=$?; rm -rf "$work"; echo "==> bootstrap finished with exit code $rc"' EXIT
+echo "==> self-terminate scheduled in ${max_minutes} minutes"
+
+echo "==> packages"
+dnf install -y git tar
+
+echo "==> k3s $K3S_VERSION"
+# The installer from the same tag; it picks the binary for this arch and checks its sha256.
+curl -fsSL --retry 5 "https://raw.githubusercontent.com/k3s-io/k3s/$${K3S_VERSION/+/%2B}/install.sh" -o "$work/k3s.sh"
+# AL2023 runs SELinux in permissive mode, so the k3s policy RPM is not needed.
+INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_SKIP_SELINUX_RPM=true sh "$work/k3s.sh" server --disable traefik
+timeout 300 bash -c 'until k3s kubectl wait --for=condition=Ready node --all --timeout=10s; do sleep 5; done'
+
+echo "==> helm $HELM_VERSION ($ARCH)"
+curl -fsSL --retry 5 "https://get.helm.sh/helm-$HELM_VERSION-linux-$ARCH.tar.gz" -o "$work/helm.tgz"
+echo "$HELM_SHA256  $work/helm.tgz" | sha256sum -c -
+tar -xzf "$work/helm.tgz" -C /usr/local/bin --strip-components=1 --no-same-owner "linux-$ARCH/helm"
+
+echo "==> repo at ${git_ref}"
+git clone --depth 1 --branch '${git_ref}' https://github.com/akashkuushwahaa/On-call-Copilot.git /opt/oncall-copilot
+
+# Print KEY=value for one parameter. Returns 3 if it does not exist; retries anything else
+# (role credentials can lag a little on a new instance).
+fetch() {
+  local value
+  for _ in {1..12}; do
+    if value="$(aws ssm get-parameter --name "/oncall-copilot/$1" --with-decryption \
+      --query Parameter.Value --output text 2>"$work/err")"; then
+      printf '%s=%s\n' "$1" "$value"
+      return 0
+    fi
+    if grep -q ParameterNotFound "$work/err"; then return 3; fi
+    sleep 10
+  done
+  cat "$work/err" >&2
+  return 1
+}
+
+echo "==> secrets from SSM Parameter Store"
+(umask 077 && : >"$work/env")
+for key in DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY; do
+  fetch "$key" >>"$work/env" || { echo "cannot read required parameter /oncall-copilot/$key"; exit 1; }
+done
+for key in LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST; do
+  rc=0
+  fetch "$key" >>"$work/env" || rc=$?
+  case $rc in
+    0) ;;
+    3) echo "optional parameter /oncall-copilot/$key is not set" ;;
+    *) echo "cannot read parameter /oncall-copilot/$key"; exit 1 ;;
+  esac
+done
+
+IMAGE_PREFIX=ghcr.io/akashkuushwahaa/ TAG='${image_tag}' ENV_FILE="$work/env" KUBECTL="k3s kubectl" \
+  /opt/oncall-copilot/scripts/install-stack.sh

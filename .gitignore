@@ -11,3 +11,11 @@ finetune/outputs/
 .DS_Store
 .superpowers/
 .secrets.env.*
+# Terraform: variable files, backend config and saved plans can hold account details
+*.tfvars
+*.tfvars.json
+*.tfbackend
+backend.hcl
+*.tfplan
+tfplan
+crash.log
