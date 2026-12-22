@@ -1,0 +1,63 @@
+{{- if .Values.chaos.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chaos
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: chaos
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, delete]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: chaos
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: chaos}
+subjects:
+  - {kind: ServiceAccount, name: chaos}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: chaos
+spec:
+  schedule: {{ .Values.chaos.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          serviceAccountName: chaos
+          restartPolicy: Never
+          containers:
+            - name: chaos
+              image: {{ .Values.chaos.image }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: [--chaos-tick, --interval-min, {{ .Values.chaos.intervalMinutes | quote }}, --revert-after-min, {{ .Values.chaos.revertAfterMinutes | quote }}]
+              resources:
+                requests: {memory: 16Mi}
+                limits: {memory: 64Mi}
+{{- end }}

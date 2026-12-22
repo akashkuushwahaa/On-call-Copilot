@@ -1,6 +1,6 @@
 """Inject one fault into the demo app (namespace demo), revert it, or reset the baseline.
 
-Usage: python chaos/inject.py <fault> [--revert] | --reset
+Usage: python chaos/inject.py <fault> [--revert] | --reset | --chaos-tick --interval-min N --revert-after-min M
 Config faults (on deploy/orders) record the post-inject revision in an annotation; revert runs
 `rollout undo` only if the revision is still that one. Runtime faults revert by deleting the pods.
 Stdlib only; everything goes through kubectl (override with KUBECTL, e.g. "k3s kubectl").
@@ -8,6 +8,7 @@ Stdlib only; everything goes through kubectl (override with KUBECTL, e.g. "k3s k
 import argparse
 import json
 import os
+import random
 import shlex
 import subprocess
 import time
@@ -27,6 +28,9 @@ def _run(argv: list[str]) -> str:
 
 RUN = _run  # tests replace these two
 SLEEP = time.sleep
+NOW = time.time  # tests replace these two as well
+CHOOSE = random.choice
+STATE = "configmap", "chaos-state"
 
 
 def kubectl(*args: str) -> str:
@@ -123,13 +127,44 @@ def reset() -> None:
         kubectl("rollout", "status", f"deploy/{app}", *NS, "--timeout=3m")
 
 
+def chaos_tick(interval_min: int, revert_after_min: int) -> str:
+    """One CronJob run: revert an old fault, else inject a random one when the interval has passed."""
+    out = kubectl("get", *STATE, *NS, "--ignore-not-found", "-o", "json")
+    if not out.strip():
+        kubectl("create", *STATE, *NS)
+    data = (json.loads(out).get("data") or {}) if out.strip() else {}
+    now = int(NOW())
+
+    def save(**kv: str) -> None:
+        kubectl("patch", *STATE, *NS, "-p", json.dumps({"data": {k: str(v) for k, v in kv.items()}}))
+
+    if data.get("fault"):
+        if now - int(data["injected_at"]) < revert_after_min * 60:
+            return f"skip: {data['fault']} active"
+        revert(data["fault"])
+        reset()
+        save(fault="")
+        return f"reverted {data['fault']}"
+    if now - int(data.get("last_injected_at") or 0) < interval_min * 60:
+        return "skip: interval not reached"
+    name = CHOOSE(list(FAULTS))
+    inject(name)
+    save(fault=name, injected_at=now, last_injected_at=now)
+    return f"injected {name}"
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("fault", nargs="?", choices=FAULTS)
     p.add_argument("--revert", action="store_true", help="undo the fault (see module doc)")
     p.add_argument("--reset", action="store_true", help="restore the baseline (1 replica each, no Failed/Succeeded pods)")
+    p.add_argument("--chaos-tick", action="store_true", help="CronJob mode: one fault at a time, self-reverting")
+    p.add_argument("--interval-min", type=int, default=180)
+    p.add_argument("--revert-after-min", type=int, default=45)
     a = p.parse_args()
-    if a.reset:
+    if a.chaos_tick:
+        print(chaos_tick(a.interval_min, a.revert_after_min))
+    elif a.reset:
         reset()
         print("reset demo baseline")
     elif not a.fault:

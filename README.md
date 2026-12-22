@@ -68,6 +68,11 @@ python chaos/inject.py bad_deploy_crash
 python chaos/inject.py bad_deploy_crash --revert
 ```
 
+**Continuous chaos (AWS demo).** `helm upgrade --install demo charts/demo --set chaos.enabled=true` adds a CronJob
+(`chaos/inject.py --chaos-tick`, image `oncall-chaos`) that injects one random fault every `chaos.intervalMinutes`
+(default 180), never while another is active, and reverts it itself after `chaos.revertAfterMinutes` (default 45) if
+nobody fixed it. It is off by default and does not post to Discord: the copilot's own incident messages are the only ones.
+
 All scripts honor `KUBECTL` (for example `KUBECTL="k3s kubectl"` on a k3s node).
 
 ### Tear down

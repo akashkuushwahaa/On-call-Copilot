@@ -6,3 +6,11 @@ postgres:
   image: postgres:17-alpine
   # Demo-only, NOT a secret: throwaway Postgres on an emptyDir, reachable only in-cluster.
   password: demo-not-secret
+# Chaos CronJob (AWS demo): injects one random fault every intervalMinutes, self-reverts after revertAfterMinutes.
+# Does not post to Discord; the copilot reports the incidents it causes.
+chaos:
+  enabled: false
+  intervalMinutes: 180
+  revertAfterMinutes: 45
+  schedule: "*/5 * * * *"
+  image: ghcr.io/akashkuushwahaa/oncall-chaos:latest
