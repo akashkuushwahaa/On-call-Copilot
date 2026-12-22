@@ -8,7 +8,6 @@ from kubernetes.client import ApiClient
 from copilot.evidence import REVISION, _owner
 from copilot.models import Alert, Diagnosis
 
-
 HASH = "pod-template-hash"
 ROLLED_BACK_FROM = "oncall-copilot/rolled-back-from"  # Deployment annotation: hash of the revision we left
 
