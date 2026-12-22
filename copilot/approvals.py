@@ -52,6 +52,10 @@ def resume(graph, r, iid: str, decision: Literal["approve", "reject", "timeout"]
         log.exception("resume failed for %s", iid)
         why = f"resume failed: {e}"[:500]
         try:
+            cur = r.hget(f"incident:{iid}", "status")
+            if cur is not None and cur != b"awaiting_approval":  # terminal already: a late/second resume must not rewrite it
+                log.warning("incident %s already %s; leaving it", iid, cur)
+                return "failed"
             r.hset(f"incident:{iid}", mapping={"status": "failed", "approver": actor, "error": why})
             r.expire(f"incident:{iid}", INCIDENT_TTL_S)
         except Exception:

@@ -76,3 +76,18 @@ def test_worker_resumes_expired_approvals_as_timeout(fake_redis):
         raise RuntimeError("one bad resume must not kill the loop")
     run_worker(fake_redis, Mock(), lambda _: None, stop, resume_fn=resume_fn)
     assert seen == ["old"] and fake_redis.zrange("approvals", 0, -1) == [b"fresh"]
+
+
+def test_sweep_isolates_failing_id(fake_redis):
+    from copilot.approvals import register
+    register(fake_redis, "a", 1)
+    register(fake_redis, "b", 2)
+    stop, seen = threading.Event(), []
+    def resume_fn(iid):
+        seen.append(iid)
+        if iid == "b":
+            stop.set()
+        if iid == "a":
+            raise RuntimeError("x")
+    run_worker(fake_redis, Mock(), lambda _: None, stop, resume_fn=resume_fn)
+    assert seen == ["a", "b"]

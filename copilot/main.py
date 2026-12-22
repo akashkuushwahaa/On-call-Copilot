@@ -25,6 +25,7 @@ from copilot.notify import buttons, format_message, format_outcome, post_message
 from copilot.worker import run_worker
 
 logging.basicConfig(level=logging.INFO)
+log = logging.getLogger(__name__)
 
 # Types stored in graph state; the strict checkpoint serde refuses unregistered ones.
 STATE_TYPES = [Alert, Triage, Evidence, EvidenceItem, Diagnosis]
@@ -33,6 +34,29 @@ STATE_TYPES = [Alert, Triage, Evidence, EvidenceItem, Diagnosis]
 def make_serde() -> JsonPlusRedisSerializer:
     return JsonPlusRedisSerializer(allowed_msgpack_modules=STATE_TYPES,
                                    allowed_json_modules=[("copilot", "models", t.__name__) for t in STATE_TYPES])
+
+
+CHECKPOINT_TTL_MIN = 7 * 24 * 60  # langgraph-checkpoint-redis ttl is in minutes; Redis has no maxmemory
+
+
+def make_saver(r) -> RedisSaver:
+    saver = RedisSaver(redis_client=r, ttl={"default_ttl": CHECKPOINT_TTL_MIN})
+    saver.serde = make_serde()  # RedisSaver hardcodes a permissive serde in __init__
+    saver.setup()  # once per process
+    return saver
+
+
+def start_bot(coro) -> asyncio.Task:
+    def done(t):
+        if not t.cancelled() and t.exception():
+            log.error("discord bot stopped", exc_info=t.exception())
+    task = asyncio.create_task(coro)
+    task.add_done_callback(done)
+    return task
+
+
+def make_timeout_resume(rt):
+    return lambda iid: rt.run_resume(iid, "timeout", "timeout")
 
 
 @dataclass
@@ -52,9 +76,7 @@ def build_runtime(s: Settings) -> Runtime:
         config.load_kube_config()
     core, apps = client.CoreV1Api(), client.AppsV1Api()
     post = functools.partial(post_message, s.discord_token, s.discord_channel_id)
-    saver = RedisSaver(redis_client=r)
-    saver.serde = make_serde()  # RedisSaver hardcodes a permissive serde in __init__
-    saver.setup()  # once per process
+    saver = make_saver(r)
     # Bounded calls: with no timeout one hung Gemini request stalls the single worker forever.
     llm = functools.partial(init_chat_model, timeout=90, max_retries=2)
 
@@ -92,12 +114,12 @@ async def lifespan(app: FastAPI):
     stop = threading.Event()
     threading.Thread(target=run_worker, args=(rt.r, rt.graph, rt.post, stop, rt.callbacks), daemon=True, kwargs={
         "approval_timeout_s": s.approval_timeout_s,
-        "resume_fn": lambda iid: approvals.resume(rt.graph, rt.r, iid, "timeout", "timeout", rt.callbacks),
+        "resume_fn": make_timeout_resume(rt),
     }).start()
     bot = None
     if s.discord_token:
         bot = make_client(rt.r, rt.run_resume, s.approver_role_id)
-        bot_task = asyncio.create_task(bot.start(s.discord_token))
+        bot_task = start_bot(bot.start(s.discord_token))
     yield
     stop.set()
     if bot:

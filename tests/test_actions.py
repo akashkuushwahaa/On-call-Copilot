@@ -193,11 +193,14 @@ def _write_calls(path):
 
 
 def test_write_calls_only_in_actions_module():
-    pkg = pathlib.Path(__file__).parent.parent / "copilot"
-    assert _write_calls(pkg / "actions.py")  # the scan provably works
-    for f in pkg.glob("*.py"):
-        if f.name != "actions.py":
-            assert _write_calls(f) == [], f.name
+    root = pathlib.Path(__file__).parent.parent
+    assert _write_calls(root / "copilot" / "actions.py")  # the scan provably works
+    for pkg in ("copilot", "eval"):
+        if not (root / pkg).is_dir():
+            continue
+        for f in (root / pkg).rglob("*.py"):
+            if f != root / "copilot" / "actions.py":
+                assert _write_calls(f) == [], str(f)
 
 
 def test_restart_refuses_job_or_daemonset_owner():

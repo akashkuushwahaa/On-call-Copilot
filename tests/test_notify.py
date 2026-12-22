@@ -103,3 +103,8 @@ def test_format_outcome_per_status():
     assert format_outcome({**s, "outcome": "action_failed", "action_result": "boom"}) == "❌ action failed: boom"
     assert format_outcome({**s, "outcome": "rejected"}) == "Rejected by bob, no change made"
     assert format_outcome({**s, "outcome": "expired"}) == "Approval expired, no change made"
+
+
+def test_format_outcome_unknown():
+    from copilot.notify import format_outcome
+    assert "unknown outcome" in format_outcome({"outcome": "weird"})

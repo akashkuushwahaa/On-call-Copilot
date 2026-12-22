@@ -163,3 +163,25 @@ def test_resume_without_pending_approval_fails_and_never_runs(fake_redis):
     resume(g, fake_redis, "i1", "approve", "alice")
     assert resume(g, fake_redis, "i1", "approve", "alice") == "failed"  # finished thread: no second write
     assert act.call_count == 1
+
+
+def test_second_resume_keeps_terminal_status(fake_redis):
+    g = make()
+    start(g, "i1")
+    resume(g, fake_redis, "i1", "approve", "alice")
+    before = events(fake_redis)
+    assert resume(g, fake_redis, "i1", "reject", "bob") == "failed"
+    assert fake_redis.hget("incident:i1", "status") == b"resolved"
+    assert events(fake_redis) == before
+
+
+def test_recheck_raises_is_still_firing(fake_redis):
+    g = make(recheck=MagicMock(side_effect=RuntimeError("am down")))
+    start(g, "i1")
+    assert resume(g, fake_redis, "i1", "approve", "alice") == "still_firing"
+
+
+def test_report_raises_is_swallowed(fake_redis):
+    g = make(report=MagicMock(side_effect=RuntimeError("discord down")))
+    start(g, "i1")
+    assert resume(g, fake_redis, "i1", "approve", "alice") == "resolved"

@@ -53,8 +53,10 @@ def format_outcome(s, recheck_min: int = 10) -> str:
             return f"❌ action failed: {res}"
         case "rejected":
             return f"Rejected by {s.get('approver', '')}, no change made"
-        case _:
+        case "expired":
             return "Approval expired, no change made"
+        case _:
+            return "unknown outcome"
 
 
 def post_message(token: str, channel_id: str, content: str, components: list | None = None,

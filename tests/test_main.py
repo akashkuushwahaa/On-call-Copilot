@@ -1,0 +1,43 @@
+import asyncio
+import logging
+from unittest.mock import MagicMock, patch
+
+from copilot import main
+
+
+def test_saver_has_seven_day_ttl(fake_redis):
+    with patch.object(main.RedisSaver, "setup"):
+        saver = main.make_saver(fake_redis)
+    assert saver.ttl_config["default_ttl"] == 7 * 24 * 60  # langgraph-checkpoint-redis ttl is in minutes
+
+
+def test_bot_start_failure_is_logged(caplog):
+    async def boom():
+        raise RuntimeError("bad token")
+
+    async def go():
+        t = main.start_bot(boom())
+        await asyncio.wait({t})
+        await asyncio.sleep(0)
+
+    with caplog.at_level(logging.ERROR):
+        asyncio.run(go())
+    assert any(r.levelno == logging.ERROR and "bad token" in (r.exc_text or r.getMessage()) for r in caplog.records)
+
+
+def test_timeout_resume_carries_langfuse_tags(fake_redis):
+    rt = MagicMock(run_resume=MagicMock(return_value="expired"))
+    main.make_timeout_resume(rt)("i1")
+    rt.run_resume.assert_called_once_with("i1", "timeout", "timeout")
+
+
+def test_run_resume_adds_langfuse_tags(fake_redis, monkeypatch):
+    fake_redis.hset("incident:i1", mapping={"category": "bad_image", "action": "rollback"})
+    seen = {}
+    monkeypatch.setattr(main.approvals, "resume", lambda g, r, i, d, a, cb, metadata=None: seen.update(m=metadata) or "ok")
+    with patch.object(main, "redis") as rd, patch.object(main, "config"), patch.object(main, "client"), \
+         patch.object(main, "make_saver"), patch.object(main, "build_graph"), patch.object(main, "init_chat_model"):
+        rd.Redis.from_url.return_value = fake_redis
+        rt = main.build_runtime(MagicMock(approval_timeout_s=60, recheck_timeout_s=60, evidence_budget_chars=1))
+    rt.run_resume("i1", "timeout", "timeout")
+    assert seen["m"] == {"langfuse_tags": ["bad_image", "rollback"]}

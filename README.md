@@ -339,7 +339,7 @@ Not tuned here; plan 3's eval owns prompt and model quality.
 - **Upgrading a plan-1 release fails on the Redis Deployment strategy change.** Run
   `kubectl -n copilot delete deploy oncall-copilot-redis` before `helm upgrade`; the data is on the PVC.
 - **`bad_deploy_crash` often gets `verified=0`** (the model returns no quotes), so there are no buttons. Accuracy work is plan 3.
-- **Audit timestamps for one approval are written together after the run**, so they don't show the real gaps.
+- **Outcome entries (`executed`/`action_failed`/outcome) for one approval are written together after the run; the decision entry is written before it.**
 - **A copilot crash between an approved write and its recheck leaves the incident non-terminal (`awaiting_approval`); the decision is audited, the outcome is not.**
 - **The exec'd approve CLI builds the full runtime** in the copilot container, which is why its memory limit is 768Mi.
 - **The click from a non-role account was verified by unit tests only** (no second account to try it live).
