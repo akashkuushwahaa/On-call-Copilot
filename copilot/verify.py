@@ -29,8 +29,16 @@ def allowed_targets(alert: Alert, ev: Evidence, action: str) -> set[str]:
     if action == "rollback":
         return {i.source.removeprefix("rollouts/") for i in ev.items if i.source.startswith("rollouts/")}
     if action == "scale_up":
-        return {line.split()[0] for i in ev.items if i.source == f"deployments/{alert.namespace}"
-                for line in i.text.splitlines() if line.strip()}
+        mine = {i.source.removeprefix("rollouts/") for i in ev.items if i.source.startswith("rollouts/")}
+        if alert.pod and alert.pod.count("-") >= 2:  # <deployment>-<rs-hash>-<suffix>, as in evidence.py
+            mine.add(alert.pod.rsplit("-", 2)[0])
+        for i in ev.items:
+            if i.source == f"deployments/{alert.namespace}":
+                for line in i.text.splitlines():
+                    m = re.fullmatch(r"(\S+) ready=(\d+)/(\d+)", line.strip())
+                    if m and (int(m[2]) < int(m[3]) or m[3] == "0"):
+                        mine.add(m[1])
+        return mine
     return set()
 
 
