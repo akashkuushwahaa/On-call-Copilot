@@ -67,7 +67,7 @@ def test_resume_failure_on_reject_never_audits_action_failed(fake_redis):
     assert resume(graph, fake_redis, "i1", "reject", "bob") == "failed"
     assert fake_redis.hget("incident:i1", "status") == b"failed"
     a = _audit(fake_redis)
-    assert [(e["event"], e["actor"]) for e in a] == [("rejected", "bob")] and "checkpointer down" in a[0]["detail"]
+    assert [(e["event"], e["actor"]) for e in a] == [("rejected", "bob")]  # decision audited before invoke; the error is on the incident hash
 
 
 def test_get_state_failure_still_ends_incident(fake_redis):
@@ -76,3 +76,12 @@ def test_get_state_failure_still_ends_incident(fake_redis):
     assert resume(graph, fake_redis, "i1", "timeout", "timeout") == "failed"
     assert fake_redis.hget("incident:i1", "status") == b"failed"
     assert [e["event"] for e in _audit(fake_redis)] == ["expired"] and graph.invoke.call_count == 0
+
+
+def test_decision_audited_before_invoke_even_if_invoke_raises(fake_redis):
+    graph = _paused_graph()
+    seen = []
+    graph.invoke.side_effect = lambda *a, **k: (seen.append([e["event"] for e in _audit(fake_redis)]), 1 / 0)
+    resume(graph, fake_redis, "i1", "approve", "alice")
+    assert seen == [["approved"]]
+    assert [e["event"] for e in _audit(fake_redis)] == ["approved", "action_failed"]

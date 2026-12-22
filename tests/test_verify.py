@@ -71,3 +71,12 @@ def test_restart_target_must_be_alerting_pod():
 
 def test_allowed_actions_covers_every_category():
     assert set(ALLOWED_ACTIONS) == set(get_args(Category))
+
+
+def test_scale_up_refuses_healthy_unrelated_deployment_allows_alerting_and_underreplicated():
+    ev = Evidence(items=[EvidenceItem(source="logs/orders-1", text="connect to inventory refused"),
+                         EvidenceItem(source="rollouts/orders", text="rev 2 image=x"),
+                         EvidenceItem(source="deployments/demo", text="orders ready=1/1\npostgres ready=1/1\ninventory ready=0/0\nweb ready=1/2")])
+    dd = d(category="dependency_down", action="scale_up", quotes=["connect to inventory refused"])
+    for t, want in [("postgres", "none"), ("inventory", "scale_up"), ("web", "scale_up"), ("orders", "scale_up")]:
+        assert verify(dd.model_copy(update={"target": t}), ev, A)[0].action == want, t

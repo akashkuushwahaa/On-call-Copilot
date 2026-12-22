@@ -41,9 +41,12 @@ def resume(graph, r, iid: str, decision: Literal["approve", "reject", "timeout"]
     decided = DECIDED[decision]  # unknown decision: fail before the graph runs
     config = {"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
               "metadata": {"incident_id": iid, "langfuse_session_id": iid, **(metadata or {})}}
+    audited = False
     try:
         if "approval" not in graph.get_state(config).next:  # unknown/finished thread would re-run from START
             raise ValueError(f"incident {iid} is not waiting for approval")
+        audit(r, iid, decided, actor)  # before the write: a crash mid-invoke must not lose the decision
+        audited = True
         st = graph.invoke(Command(resume={"decision": decision, "actor": actor}), config=config)
     except Exception as e:  # claim is spent: end the incident, never leave it awaiting_approval
         log.exception("resume failed for %s", iid)
@@ -54,16 +57,14 @@ def resume(graph, r, iid: str, decision: Literal["approve", "reject", "timeout"]
         except Exception:
             log.exception("could not mark incident %s failed", iid)
         try:
+            if not audited:
+                audit(r, iid, decided, actor, "" if decision == "approve" else why)
             if decision == "approve":  # the approved write may or may not have run
-                audit(r, iid, decided, actor)
                 audit(r, iid, "action_failed", actor, why)
-            else:
-                audit(r, iid, decided, actor, why)
         except Exception:
             log.exception("could not audit incident %s", iid)
         return "failed"
     outcome, result = st["outcome"], st.get("action_result", "")
-    audit(r, iid, decided, actor)
     if outcome == "action_failed":
         audit(r, iid, "action_failed", actor, result)
     elif outcome in ("resolved", "still_firing"):
