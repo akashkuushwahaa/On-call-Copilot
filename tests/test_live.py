@@ -196,3 +196,11 @@ def test_reset_waits_for_alertmanager_flush_after_quiet():
         start = clock.t
         live.reset(FakeKube(), clock=clock, **kw)
         assert clock.t - start == want
+
+
+def test_incident_wait_outlasts_a_slow_diagnosis(tmp_path):
+    clock = FakeClock()
+    start = clock.t
+    rec = live.run_one(FakeKube(), clock, FAULTS["bad_probe"], 1, tmp_path, cost=lambda i: None)
+    assert clock.t - start == 75 + 1200  # flush wait, then the incident wait
+    assert rec["extras"] == ["no incident for the expected alert within 1200s"]

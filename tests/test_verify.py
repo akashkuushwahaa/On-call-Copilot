@@ -3,7 +3,7 @@ from typing import get_args
 from conftest import EV
 
 from copilot.models import Alert, Category, Diagnosis, Evidence, EvidenceItem
-from copilot.verify import ALLOWED_ACTIONS, verify
+from copilot.verify import ALLOWED_ACTIONS, quote_hits, verify
 
 A = Alert(fingerprint="f", alertname="A", namespace="demo", pod="orders-1", labels={}, annotations={}, starts_at="t")
 
@@ -91,3 +91,8 @@ def test_tagged_quote_with_real_text_is_kept():
 def test_tagged_quote_with_fake_text_is_rejected():
     out, ok = verify(d(quotes=["[logs/orders-1] the database url is missing"]), EV, A)
     assert not ok and out.action == "none"
+
+
+def test_tag_only_and_short_remainder_quotes_are_rejected():
+    for q in ("[logs/x]", "[x] ab"):
+        assert not quote_hits(q, ["[logs/x] ab and more text"]), q

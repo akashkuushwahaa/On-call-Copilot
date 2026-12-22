@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 KUBECTL = shlex.split(os.environ.get("KUBECTL", "kubectl"))
 INJECT = [sys.executable, str(ROOT / "chaos" / "inject.py")]
 RECHECK_TIMEOUT_S = 600
+INCIDENT_TIMEOUT_S = 1200  # one LLM call can take 5 x 60s plus backoff
 TERMINAL = ("resolved", "still_firing", "action_failed", "rejected", "expired", "failed")
 AM = ("import httpx,json;print(json.dumps(httpx.get("
       "'http://kube-prometheus-stack-alertmanager.monitoring:9093/api/v2/alerts?active=true').json()))")
@@ -145,10 +146,10 @@ def run_one(kube, clock, fault: Fault, run: int, rec_dir: Path, cost=cost_usd) -
                     chosen.append(inc["id"])
             return inc if inc and inc["status"] in ("diagnosed", "awaiting_approval", "failed") else None
 
-        inc = _wait(clock, 600, first)
+        inc = _wait(clock, INCIDENT_TIMEOUT_S, first)
         if inc is None:
             rec["status"] = "failed"
-            rec["extras"].append("no incident for the expected alert within 600s")
+            rec["extras"].append(f"no incident for the expected alert within {INCIDENT_TIMEOUT_S}s")
             inc = {"id": None, "alert": None, "diagnosis": None, "error": ""}
         elif inc["status"] == "awaiting_approval":
             try:
