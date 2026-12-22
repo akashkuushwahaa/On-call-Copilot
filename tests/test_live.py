@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -32,16 +33,20 @@ def test_pick_prefers_expected_alert_and_rejects_others():
     f = FAULTS["bad_probe"]
     a, b, c, old = inc("a", f.alert), inc("b", f.alert, starts="2026-01-01T00:02:00Z"), inc("c", "Other"), inc("o", f.alert, starts="2025-01-01T00:00:00Z")
     best, others = live.pick_incident([a, b, c, old], f, SINCE)
-    assert best is b and others == [a, c]
+    assert best is a and others == [b, c]
     assert live.pick_incident([old], f, SINCE) == (None, [])
 
 
 class FakeKube:
     """Records every argv; serves redis/alertmanager/deploy answers from simple state."""
 
-    def __init__(self, alert_polls=0, ready=1, incidents=None):
-        self.calls, self.alert_polls, self.ready, self.incidents = [], alert_polls, ready, incidents or {}
+    def __init__(self, alert_polls=0, ready=1, incidents=None, pre=None):
+        # incidents appear when the fault is injected; pre exist from the start
+        self.calls, self.alert_polls, self.ready, self.incidents = [], alert_polls, ready, dict(pre or {})
+        self.on_inject = incidents or {}
         self.alert_calls = 0
+        self.fail_on = None
+        self.late = {}
 
     def run(self, argv):
         self.calls.append(argv)
@@ -65,6 +70,12 @@ class FakeKube:
             return json.dumps([{"labels": {"namespace": "demo"}}] if self.alert_calls <= self.alert_polls else [])
         if "get deploy" in a:
             return json.dumps({"items": [{"spec": {"replicas": 1}, "status": {"readyReplicas": self.ready}}]})
+        if "inject.py" in a and not a.endswith(("--revert", "--reset")):
+            self.incidents.update(self.on_inject)
+        if a.endswith("--revert"):
+            self.incidents.update(self.late)
+        if "inject.py" in a and self.fail_on and self.fail_on in a:
+            raise subprocess.CalledProcessError(1, argv)
         if "copilot.approve" in a:
             iid, verb = argv[-2:]
             self.incidents[iid]["status"] = "resolved" if verb == "approve" else "rejected"
@@ -104,7 +115,7 @@ def test_run_approves_via_cli_only(tmp_path):
     assert any("exec deploy/oncall-copilot -- python -m copilot.approve abc approve" in x for x in w)
     assert any("copilot.approve zzz reject" in x for x in w)
     assert all("inject.py" in x or "copilot.approve" in x or "DEL" in x for x in w)
-    assert w[-1].endswith("bad_probe --revert")
+    assert any(x.endswith("bad_probe --revert") for x in w)
     assert rec["outcome"] == "resolved" and rec["cost_usd"] == 0.5
     assert json.loads((tmp_path / "bad_probe-r1.json").read_text())["incident_id"] == "abc"
 
@@ -124,7 +135,7 @@ def test_quota_error_stops_with_exit_3(tmp_path):
     k = FakeKube(incidents={"abc": bad})
     assert live.main(["--runs", "1", "--faults", "bad_probe", "--out", str(tmp_path / "o")], kube=k, clock=FakeClock(), rec_dir=tmp_path) == 3
     assert not (tmp_path / "bad_probe-r1.json").exists()
-    assert " ".join(k.calls[-1]).endswith("bad_probe --revert")
+    assert any(" ".join(c).endswith("bad_probe --revert") for c in k.calls)
 
 
 def test_catalog_matches_injector():
@@ -132,3 +143,48 @@ def test_catalog_matches_injector():
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     assert set(FAULTS) == set(m.FAULTS)
+
+
+def test_stale_and_late_approvals_are_swept(tmp_path):
+    f = FAULTS["bad_probe"]
+    k = FakeKube(incidents={"abc": new_inc(f, "diagnosed")}, pre={"old": inc("old", "Other", starts="2020-01-01T00:00:00Z")})
+    k.late = {"late": inc("late", "Other", starts="2999-02-01T00:00:00Z")}
+    _one(tmp_path, k)
+    w = k.writes()
+    assert any("approve old reject" in x for x in w) and any("approve late reject" in x for x in w)
+    assert k.incidents["old"]["status"] == "rejected" and k.incidents["late"]["status"] == "rejected"
+    rev = max(i for i, x in enumerate(w) if x.endswith("--revert"))
+    assert any("approve late reject" in x for x in w[rev:])  # swept after the revert
+
+
+def test_pick_is_earliest_and_deterministic():
+    f = FAULTS["bad_probe"]
+    a, b = inc("b", f.alert, starts="2026-01-01T00:01:00Z"), inc("a", f.alert, starts="2026-01-01T00:01:00Z")
+    c = inc("c", f.alert, starts="2026-01-01T00:00:30Z")
+    assert live.pick_incident([a, b], f, SINCE)[0] is b and live.pick_incident([b, a], f, SINCE)[0] is b
+    assert live.pick_incident([a, b, c], f, SINCE)[0] is c
+
+
+def test_since_has_skew_margin(tmp_path):
+    f = FAULTS["bad_probe"]
+    clock = FakeClock()
+    # an alert starting 10s before the injection (clock skew) is still accepted
+    k = FakeKube(incidents={"abc": inc("abc", f.alert, "diagnosed", starts=live._iso(clock.t - 10))})
+    assert live.run_one(k, clock, f, 1, tmp_path, cost=lambda i: None)["incident_id"] == "abc"
+
+
+def test_inject_failure_still_reverts(tmp_path):
+    k = FakeKube()
+    k.fail_on = "bad_probe"
+    with pytest.raises(subprocess.CalledProcessError):
+        _one(tmp_path, k)
+    assert any(" ".join(c).endswith("bad_probe --revert") for c in k.calls)
+
+
+def test_revert_failure_does_not_mask_quota(tmp_path):
+    f = FAULTS["bad_probe"]
+    bad = new_inc(f, "failed")
+    bad["error"] = "429"
+    k = FakeKube(incidents={"abc": bad})
+    k.fail_on = "--revert"
+    assert live.main(["--runs", "1", "--faults", "bad_probe", "--out", str(tmp_path / "o")], kube=k, clock=FakeClock(), rec_dir=tmp_path) == 3

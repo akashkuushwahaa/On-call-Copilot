@@ -52,8 +52,18 @@ def _iso(t: float) -> str:
 def pick_incident(incidents: list[dict], fault: Fault, since: str) -> tuple[dict | None, list[dict]]:
     new = [i for i in incidents if i["alert"].get("starts_at", "") > since]
     mine = [i for i in new if i["alert"].get("alertname") == fault.alert]
-    best = max(mine, key=lambda i: i["alert"]["starts_at"], default=None)
+    best = min(mine, key=lambda i: (i["alert"]["starts_at"], i["id"]), default=None)  # earliest, deterministic
     return best, [i for i in new if i is not best]
+
+
+def sweep(kube) -> None:
+    """Reject every pending approval, whatever its age, so nothing approvable outlives the run."""
+    for key in _redis(kube, "--scan", "--pattern", "incident:*").split():
+        if _redis(kube, "HGET", key, "status").strip() == "awaiting_approval":
+            try:
+                _approve(kube, key.removeprefix("incident:"), "reject")
+            except subprocess.CalledProcessError as e:
+                print(f"reject {key} failed (exit {e.returncode})", file=sys.stderr)
 
 
 def _wait(clock, timeout_s: float, poll, every: float = 10):
@@ -68,6 +78,7 @@ def _wait(clock, timeout_s: float, poll, every: float = 10):
 
 
 def reset(kube, timeout_s=600, clock=Clock) -> None:
+    sweep(kube)
     kube.run([*INJECT, "--reset"])
     for pat in ("dedupe:*", "action_lock:*"):
         if keys := _redis(kube, "--scan", "--pattern", pat).split():
@@ -118,12 +129,19 @@ def cost_usd(iid: str) -> float | None:
 def run_one(kube, clock, fault: Fault, run: int, rec_dir: Path, cost=cost_usd) -> dict:
     reset(kube, clock=clock)
     injected_at = clock.now()
-    since = _iso(injected_at)
-    kube.run([*INJECT, fault.name])
+    since = _iso(injected_at - 30)  # tolerate laptop/cluster clock skew; reset guarantees quiet
     rec = {"fault": fault.name, "run": run, "injected_at": injected_at, "extras": []}
     try:
+        kube.run([*INJECT, fault.name])
+        chosen = []
+
         def first():
-            inc, _ = pick_incident(incidents_since(kube, since), fault, since)
+            if chosen:  # stick with the first pick across polls
+                inc = _load(kube, f"incident:{chosen[0]}")
+            else:
+                inc, _ = pick_incident(incidents_since(kube, since), fault, since)
+                if inc:
+                    chosen.append(inc["id"])
             return inc if inc and inc["status"] in ("diagnosed", "awaiting_approval", "failed") else None
 
         inc = _wait(clock, 600, first)
@@ -142,8 +160,6 @@ def run_one(kube, clock, fault: Fault, run: int, rec_dir: Path, cost=cost_usd) -
         for o in incidents_since(kube, since):
             if o["id"] != inc["id"]:
                 rec["extras"].append(f"other incident {o['alert'].get('alertname')}: {o['status']}/{(o['diagnosis'] or {}).get('category')}")
-                if o["status"] == "awaiting_approval":
-                    _approve(kube, o["id"], "reject")
         rec.update({k: inc.get(k) for k in ("alert", "diagnosis", "triage", "evidence", "diagnosis_raw", "diagnosed_at", "error")})
         rec["incident_id"] = inc["id"]
         rec["outcome"] = rec["status"]
@@ -154,7 +170,11 @@ def run_one(kube, clock, fault: Fault, run: int, rec_dir: Path, cost=cost_usd) -
         (rec_dir / f"{fault.name}-r{run}.json").write_text(json.dumps(rec))
         return rec
     finally:
-        kube.run([*INJECT, fault.name, "--revert"])
+        try:
+            kube.run([*INJECT, fault.name, "--revert"])
+        except subprocess.CalledProcessError as e:  # must not mask Quota
+            print(f"revert {fault.name} failed (exit {e.returncode})", file=sys.stderr)
+        sweep(kube)
 
 
 def main(argv=None, kube=None, clock=Clock, rec_dir=ROOT / "eval" / "recordings") -> int:
