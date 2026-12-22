@@ -28,6 +28,7 @@ subjects:
     name: oncall-copilot
     namespace: {{ .Release.Namespace }}
 {{- range $ns := .Values.actions.namespaces }}
+{{- if $ns }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -55,4 +56,5 @@ subjects:
   - kind: ServiceAccount
     name: oncall-copilot
     namespace: {{ $.Release.Namespace }}
+{{- end }}
 {{- end }}

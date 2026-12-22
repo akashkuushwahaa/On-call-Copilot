@@ -25,6 +25,9 @@ class Settings:
     def from_env(cls) -> "Settings":
         e = os.environ
         llm_model = e["LLM_MODEL"]  # required, no default
+        role = e.get("DISCORD_APPROVER_ROLE_ID") or None
+        if role and not role.isdigit():
+            raise ValueError(f"DISCORD_APPROVER_ROLE_ID must be a numeric Discord role id, got {role!r}")
         return cls(
             redis_url=e.get("REDIS_URL", "redis://localhost:6379/0"),
             discord_token=e.get("DISCORD_BOT_TOKEN"),
@@ -41,5 +44,5 @@ class Settings:
             approval_timeout_s=int(e.get("APPROVAL_TIMEOUT_S", "1800")),
             recheck_timeout_s=int(e.get("RECHECK_TIMEOUT_S", "600")),
             action_cooldown_s=int(e.get("ACTION_COOLDOWN_S", "900")),
-            approver_role_id=e.get("DISCORD_APPROVER_ROLE_ID"),
+            approver_role_id=role,
         )

@@ -27,9 +27,9 @@ failed=0
 if [ "$APPROVE" = 1 ]; then
   fault=bad_probe
   REV='{.metadata.annotations.deployment\.kubernetes\.io/revision}'
-  # Revert (rollout undo) only if the revision is still the injected one. After a successful approve the
+  # Revert (rollout undo) only if inject succeeded and the revision is still the injected one. After a successful approve the
   # copilot's rollback is the current revision and `undo` would re-inject the fault. If the lookup fails, revert anyway.
-  trap 'cur=$($KUBECTL get deploy/orders -n demo -o jsonpath="$REV" 2>/dev/null) || cur=; [ -n "$cur" ] && [ -n "$injected_rev" ] && [ "$cur" != "$injected_rev" ] || "$PY" chaos/inject.py "$fault" --revert || true; $KUBECTL rollout status deploy/orders -n demo --timeout=5m || true' EXIT
+  trap 'if [ -n "$injected_rev" ]; then cur=$($KUBECTL get deploy/orders -n demo -o jsonpath="$REV" 2>/dev/null) || cur=; if [ -z "$cur" ] || [ "$cur" = "$injected_rev" ]; then "$PY" chaos/inject.py "$fault" --revert || true; fi; fi; $KUBECTL rollout status deploy/orders -n demo --timeout=5m || true' EXIT
   echo "=== approve $fault"
   before="$(incidents)"
   since="$(date -u +%Y-%m-%dT%H:%M:%S)"
