@@ -72,6 +72,14 @@ def post_message(token: str, channel_id: str, content: str, components: list | N
     return r.json()["id"]
 
 
+def _dump(s, k: str) -> str:
+    """Eval bookkeeping is fail-soft: a missing or unserializable field must not fail the incident."""
+    try:
+        return s[k].model_dump_json()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks: list | None = None,
                   approval_timeout_s: int = 1800) -> str:
     iid = uuid.uuid4().hex[:12]
@@ -97,8 +105,7 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
             "status": "awaiting_approval" if paused else "diagnosed", "category": d.category, "action": d.action, "target": d.target or "",
             "verified": int(s["verified"]), "root_cause": d.root_cause,
             "alert_json": alert.model_dump_json(), "diagnosis_json": d.model_dump_json(),
-            "triage_json": s["triage"].model_dump_json(), "evidence_json": s["evidence"].model_dump_json(),
-            "diagnosis_raw_json": s["diagnosis_raw"].model_dump_json(), "diagnosed_at": diagnosed_at,
+            **{f"{k}_json": _dump(s, k) for k in ("triage", "evidence", "diagnosis_raw")}, "diagnosed_at": diagnosed_at,
         }
     except Exception as e:
         log.exception("incident %s failed", iid)

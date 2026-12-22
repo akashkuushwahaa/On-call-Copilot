@@ -1,5 +1,4 @@
 import json
-import math
 import statistics
 import sys
 from datetime import datetime
@@ -14,7 +13,7 @@ def percentile(xs: list[float], p: float) -> float | None:
     if not xs:
         return None
     s = sorted(xs)
-    return s[max(math.ceil(p / 100 * len(s)), 1) - 1]
+    return s[max(-(-p * len(s) // 100), 1) - 1]
 
 
 def _ts(iso: str | None) -> float | None:
@@ -49,7 +48,7 @@ def score(records: list[dict]) -> dict:
     oks = [_ok(r) for r in records]
     hits = [_quote_hits(r) for r in records]
     quotes = sum(t for _, t in hits)
-    executed = [r["outcome"] for r in records if r.get("outcome") in ("resolved", "still_firing")]
+    executed = [r["outcome"] for r in records if r.get("outcome") in ("resolved", "still_firing", "action_failed")]
     ttd = [r["diagnosed_at"] - t for r in records
            if r.get("diagnosed_at") is not None and (t := _ts((r.get("alert") or {}).get("starts_at"))) is not None]
     e2e = [r["diagnosed_at"] - r["injected_at"] for r in records

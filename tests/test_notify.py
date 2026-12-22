@@ -40,17 +40,9 @@ def test_failure_post_error_does_not_raise_and_bytes_fields(fake_redis):
     assert fake_redis.hget(f"incident:{iid}", "status") == b"failed"
 
 
-def full(d):
-    from conftest import EV
-
-    from copilot.models import Triage
-    return {"diagnosis": d, "diagnosis_raw": d, "verified": True, "evidence": EV,
-            "triage": Triage(category=d.category, confidence=0.9)}
-
-
 def test_success_writes_incident_hash(fake_redis):
     d = Diagnosis(category="oom", root_cause="r", quotes=["q"], action="restart", target="orders-1")
-    graph = Mock(invoke=Mock(return_value=full(d)))
+    graph = Mock(invoke=Mock(return_value={"diagnosis": d, "verified": True}))
     posted = []
     iid = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append, callbacks=["cb"])
     h = fake_redis.hgetall(f"incident:{iid}")
@@ -61,7 +53,7 @@ def test_success_writes_incident_hash(fake_redis):
 
 def test_hset_failure_on_success_path_neither_raises_nor_posts(fake_redis, monkeypatch):
     d = Diagnosis(category="oom", root_cause="r", quotes=[], action="none", target=None)
-    graph = Mock(invoke=Mock(return_value=full(d)))
+    graph = Mock(invoke=Mock(return_value={"diagnosis": d, "verified": True}))
     def bad(*a, **k): raise OSError("redis down")
     monkeypatch.setattr(fake_redis, "hset", bad)
     posted = []
@@ -132,3 +124,14 @@ def test_process_entry_stores_eval_fields(fake_redis):
     assert Triage.model_validate_json(h[b"triage_json"]).category == "oom"
     assert Diagnosis.model_validate_json(h[b"diagnosis_raw_json"]).quotes == ["fake"]
     assert float(h[b"diagnosed_at"]) > 0
+
+
+def test_missing_eval_fields_never_fail_the_incident(fake_redis):
+    d = Diagnosis(category="oom", root_cause="r", quotes=["q"], action="restart", target="orders-1")
+    st = {"diagnosis": d, "verified": True, "__interrupt__": [1]}  # no diagnosis_raw/triage/evidence
+    posted = []
+    iid = process_entry({"alert": ALERT.model_dump_json()}, Mock(invoke=Mock(return_value=st)), fake_redis, posted.append)
+    h = fake_redis.hgetall(f"incident:{iid}")
+    assert h[b"status"] == b"awaiting_approval" and h[b"diagnosis_raw_json"] == b"" and posted == []
+    from copilot.approvals import KEY
+    assert fake_redis.zscore(KEY, iid) is not None

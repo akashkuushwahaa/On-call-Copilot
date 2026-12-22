@@ -43,8 +43,8 @@ def test_action_accuracy_checks_target():
 
 def test_fix_resolution_only_counts_executed():
     assert score([rec()])["fix_resolution_rate"] is None
-    m = score([rec(outcome="resolved"), rec(outcome="still_firing"), rec(outcome="rejected")])
-    assert m["fix_resolution_rate"] == 0.5
+    m = score([rec(outcome="resolved"), rec(outcome="still_firing"), rec(outcome="action_failed"), rec(outcome="rejected")])
+    assert m["fix_resolution_rate"] == 1 / 3
 
 
 def test_percentiles():
