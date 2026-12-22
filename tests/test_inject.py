@@ -148,3 +148,27 @@ def test_tick_injects_one_random_fault(monkeypatch):
 def test_tick_creates_state_when_missing(monkeypatch):
     f = tick(monkeypatch, None, 20000)
     assert f.has("create configmap chaos-state") and f.data["fault"] == "bad_image"
+
+
+def test_tick_records_fault_even_when_inject_raises(monkeypatch):
+    def boom(name):
+        raise RuntimeError("annotate failed")
+
+    monkeypatch.setattr(inject, "inject", boom)
+    f = TickFake({"fault": "", "injected_at": "", "last_injected_at": ""})
+    monkeypatch.setattr(inject, "RUN", f)
+    monkeypatch.setattr(inject, "NOW", lambda: 20000)
+    monkeypatch.setattr(inject, "CHOOSE", lambda names: "bad_image")
+    try:
+        inject.chaos_tick(180, 45)
+    except RuntimeError:
+        pass
+    assert f.data["fault"] == "bad_image" and f.data["injected_at"] == "20000"
+    monkeypatch.undo()
+    f2 = tick(monkeypatch, f.data, 20000 + 45 * 60)
+    assert f2.has("rollout status") and f2.data["fault"] == ""
+
+
+def test_tick_reverts_active_fault_with_missing_injected_at(monkeypatch):
+    f = tick(monkeypatch, {"fault": "dependency_down", "injected_at": "", "last_injected_at": "1000"}, 5000)
+    assert f.has("rollout status") and f.data["fault"] == ""

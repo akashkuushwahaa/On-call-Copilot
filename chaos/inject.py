@@ -139,7 +139,7 @@ def chaos_tick(interval_min: int, revert_after_min: int) -> str:
         kubectl("patch", *STATE, *NS, "-p", json.dumps({"data": {k: str(v) for k, v in kv.items()}}))
 
     if data.get("fault"):
-        if now - int(data["injected_at"]) < revert_after_min * 60:
+        if now - int(data.get("injected_at") or 0) < revert_after_min * 60:
             return f"skip: {data['fault']} active"
         revert(data["fault"])
         reset()
@@ -148,8 +148,8 @@ def chaos_tick(interval_min: int, revert_after_min: int) -> str:
     if now - int(data.get("last_injected_at") or 0) < interval_min * 60:
         return "skip: interval not reached"
     name = CHOOSE(list(FAULTS))
+    save(fault=name, injected_at=now, last_injected_at=now)  # write-ahead: a half-applied fault still gets reverted
     inject(name)
-    save(fault=name, injected_at=now, last_injected_at=now)
     return f"injected {name}"
 
 
