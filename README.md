@@ -279,13 +279,29 @@ approver clicks a button.
 - After an approved action runs, the copilot re-checks the workload and replies with the outcome.
 - A per-workload cooldown (`actions.cooldownS`, 15 min) blocks repeated actions on the same target.
 
+- A rollback never lands on the revision the copilot last rolled back from (annotation
+  `oncall-copilot/rolled-back-from` on the Deployment), so a second or stale approval can't re-apply the bad version.
+
 ### Operator CLI
 
 If Discord is unavailable, an operator can decide an approval from the cluster:
 
 ```bash
-kubectl -n copilot exec deploy/oncall-copilot -- python -m copilot.approve <incident-id> approve
+kubectl -n copilot exec deploy/oncall-copilot -- python -m copilot.approve <incident-id> approve   # or: reject
 ```
+
+`scripts/smoke.sh --approve` injects `bad_probe`, approves the incident through this CLI, and expects `resolved`.
+
+### Verified live
+
+k3d, 2026-12-22 (AWS was not run for plan 2):
+- `smoke.sh` and `smoke.sh --approve` exit 0 (approve: incident `45104155dbb1` awaiting_approval, approved, executed, resolved).
+- Discord Approve by a role holder (incident `6c5ff9484d33`): buttons disappeared, then executed "rolled back orders to rev 55", then resolved.
+- `rollout restart` of the copilot while incident `0e837dfeed8d` was pending: it stayed awaiting_approval with its
+  deadline intact. Reject then gave `rejected` and left orders untouched.
+- A second CLI approve gave "not claimed: handled" (exit 1, no change). Discord removes the buttons on the first
+  click, so single use is checked through the CLI.
+- The rollback-loop guard was seen working live through the annotation.
 
 ### Security model
 
@@ -320,5 +336,11 @@ Not tuned here; plan 3's eval owns prompt and model quality.
 - **Alerts are processed one at a time.** Each fault raises two alerts (the specific one plus
   `DemoPodNotReady`). When the LLM is slow, the second one is diagnosed after the fault was reverted and the pod
   is gone, so it comes back `unknown`. Raise `TIMEOUT_S` for `smoke.sh` if your model is slow.
+- **Upgrading a plan-1 release fails on the Redis Deployment strategy change.** Run
+  `kubectl -n copilot delete deploy oncall-copilot-redis` before `helm upgrade`; the data is on the PVC.
+- **`bad_deploy_crash` often gets `verified=0`** (the model returns no quotes), so there are no buttons. Accuracy work is plan 3.
+- **Audit timestamps for one approval are written together after the run**, so they don't show the real gaps.
+- **The exec'd approve CLI builds the full runtime** in the copilot container, which is why its memory limit is 768Mi.
+- **The click from a non-role account was verified by unit tests only** (no second account to try it live).
 - **`chaos/inject.py --revert` is `kubectl rollout undo`**, which flips between the last two revisions.
   Reverting twice re-applies the fault; check `kubectl -n demo get deploy orders -o yaml` if in doubt.
