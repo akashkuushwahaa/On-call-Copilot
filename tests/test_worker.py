@@ -63,3 +63,16 @@ def test_worker_recovers_entry_pending_from_previous_run(fake_redis):
     run_worker(fake_redis, graph, lambda _: None, stop)
     assert graph.invoke.call_count == 1
     assert fake_redis.xpending("alerts", "copilot")["pending"] == 0
+
+
+def test_worker_resumes_expired_approvals_as_timeout(fake_redis):
+    from copilot.approvals import register
+    register(fake_redis, "old", 1)  # deadline long past
+    register(fake_redis, "fresh", 2e10)
+    stop, seen = threading.Event(), []
+    def resume_fn(iid):
+        seen.append(iid)
+        stop.set()
+        raise RuntimeError("one bad resume must not kill the loop")
+    run_worker(fake_redis, Mock(), lambda _: None, stop, resume_fn=resume_fn)
+    assert seen == ["old"] and fake_redis.zrange("approvals", 0, -1) == [b"fresh"]

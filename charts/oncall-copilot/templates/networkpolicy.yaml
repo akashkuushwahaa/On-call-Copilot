@@ -1,0 +1,35 @@
+# Ingress only: egress to Discord, Gemini and Alertmanager must stay open.
+# Some CNIs may need kubelet probe traffic allowed explicitly (verified live on k3s).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: oncall-copilot
+spec:
+  podSelector:
+    matchLabels:
+      app: oncall-copilot
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - {port: 8080, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: oncall-copilot-redis
+spec:
+  podSelector:
+    matchLabels:
+      app: oncall-copilot-redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: oncall-copilot
+      ports:
+        - {port: 6379, protocol: TCP}

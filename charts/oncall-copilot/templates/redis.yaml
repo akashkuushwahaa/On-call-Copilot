@@ -1,9 +1,21 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: oncall-copilot-redis
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.redis.storage }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: oncall-copilot-redis
 spec:
   replicas: 1
+  strategy:
+    type: Recreate  # RWO volume: old pod must release it first
   selector:
     matchLabels:
       app: oncall-copilot-redis
@@ -15,16 +27,18 @@ spec:
       containers:
         - name: redis
           image: {{ .Values.redis.image }}
+          args: [redis-server, --appendonly, "yes"]  # not `command`: the image entrypoint adds --loadmodule for search/JSON
           ports:
             - containerPort: 6379
           resources:
-            requests: {memory: 32Mi}
-            limits: {memory: 128Mi}
+            requests: {memory: 64Mi}
+            limits: {memory: 256Mi}
           volumeMounts:
             - {name: data, mountPath: /data}
       volumes:
         - name: data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: oncall-copilot-redis
 ---
 apiVersion: v1
 kind: Service

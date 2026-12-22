@@ -5,5 +5,18 @@ image:
 llmModel: "google_genai:gemini-3.5-flash-lite"
 watchNamespaces:
   - demo
+# Namespaces where the copilot may write (rollback/scale/restart). Drives BOTH the
+# per-namespace write Role and WRITE_NAMESPACES, so RBAC and code cannot drift.
+actions:
+  namespaces: [demo]
+  maxReplicas: 3
+  rollbackWindowS: 3600
+  cooldownS: 900
+approvalTimeoutS: 1800
+recheckTimeoutS: 600
+alertmanagerUrl: http://kube-prometheus-stack-alertmanager.monitoring:9093
 redis:
-  image: redis:8-alpine
+  # RedisSaver needs the Search + JSON modules; bundled in the full redis:8 image
+  # (not confirmed for -alpine). Task 6 checks MODULE LIST live.
+  image: redis:8
+  storage: 1Gi

@@ -1,6 +1,6 @@
 import re
 
-from copilot.models import Diagnosis, Evidence
+from copilot.models import Alert, Diagnosis, Evidence
 
 ALLOWED_ACTIONS: dict[str, frozenset[str]] = {
     "oom": frozenset({"restart"}),
@@ -23,9 +23,29 @@ def normalize(s: str) -> str:
     return " ".join(_ANSI.sub("", s).split())
 
 
-def verify(d: Diagnosis, ev: Evidence) -> tuple[Diagnosis, bool]:
-    haystack = normalize(ev.as_text())
-    kept = [q for q in d.quotes if len(nq := normalize(q)) >= 8 and nq in haystack]
+def allowed_targets(alert: Alert, ev: Evidence, action: str) -> set[str]:
+    if action == "restart":
+        return {alert.pod} if alert.pod else set()
+    if action == "rollback":
+        return {i.source.removeprefix("rollouts/") for i in ev.items if i.source.startswith("rollouts/")}
+    if action == "scale_up":
+        mine = {i.source.removeprefix("rollouts/") for i in ev.items if i.source.startswith("rollouts/")}
+        if alert.pod and alert.pod.count("-") >= 2:  # <deployment>-<rs-hash>-<suffix>, as in evidence.py
+            mine.add(alert.pod.rsplit("-", 2)[0])
+        for i in ev.items:
+            if i.source == f"deployments/{alert.namespace}":
+                for line in i.text.splitlines():
+                    m = re.fullmatch(r"(\S+) ready=(\d+)/(\d+)", line.strip())
+                    if m and (int(m[2]) < int(m[3]) or m[3] == "0"):
+                        mine.add(m[1])
+        return mine
+    return set()
+
+
+def verify(d: Diagnosis, ev: Evidence, alert: Alert) -> tuple[Diagnosis, bool]:
+    texts = [normalize(i.text) for i in ev.items]
+    kept = [q for q in d.quotes if len(nq := normalize(q)) >= 8 and any(nq in t for t in texts)]
     ok = bool(kept)
-    allowed = ok and d.target is not None and d.action in ALLOWED_ACTIONS[d.category]
+    allowed = (ok and d.action in ALLOWED_ACTIONS[d.category]
+               and d.target in allowed_targets(alert, ev, d.action))
     return d.model_copy(update={"quotes": kept, "action": d.action if allowed else "none"}), ok

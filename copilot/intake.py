@@ -31,7 +31,7 @@ def enqueue(r: redis.Redis, alert: Alert, ttl_s: int) -> bool:
     if not r.set(f"dedupe:{alert.fingerprint}", 1, nx=True, ex=ttl_s):
         return False
     try:
-        r.xadd("alerts", {"alert": alert.model_dump_json()})
+        r.xadd("alerts", {"alert": alert.model_dump_json()}, maxlen=10000, approximate=True)
     except Exception:
         r.delete(f"dedupe:{alert.fingerprint}")  # let Alertmanager's retry through
         raise

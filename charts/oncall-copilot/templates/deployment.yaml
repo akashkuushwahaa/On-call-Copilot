@@ -15,6 +15,10 @@ spec:
       serviceAccountName: oncall-copilot
       containers:
         - name: copilot
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
@@ -23,12 +27,19 @@ spec:
             - {name: REDIS_URL, value: "redis://oncall-copilot-redis:6379/0"}
             - {name: LLM_MODEL, value: {{ .Values.llmModel | quote }}}
             - {name: WATCH_NAMESPACES, value: {{ join "," .Values.watchNamespaces | quote }}}
+            - {name: WRITE_NAMESPACES, value: {{ join "," .Values.actions.namespaces | quote }}}
+            - {name: MAX_REPLICAS, value: {{ .Values.actions.maxReplicas | quote }}}
+            - {name: ROLLBACK_WINDOW_S, value: {{ .Values.actions.rollbackWindowS | quote }}}
+            - {name: ACTION_COOLDOWN_S, value: {{ .Values.actions.cooldownS | quote }}}
+            - {name: APPROVAL_TIMEOUT_S, value: {{ .Values.approvalTimeoutS | quote }}}
+            - {name: RECHECK_TIMEOUT_S, value: {{ .Values.recheckTimeoutS | quote }}}
+            - {name: ALERTMANAGER_URL, value: {{ .Values.alertmanagerUrl | quote }}}
             {{- range $k := list "DISCORD_BOT_TOKEN" "DISCORD_CHANNEL_ID" "GOOGLE_API_KEY" }}
             - name: {{ $k }}
               valueFrom:
                 secretKeyRef: {name: oncall-copilot-secrets, key: {{ $k }}}
             {{- end }}
-            {{- range $k := list "LANGFUSE_PUBLIC_KEY" "LANGFUSE_SECRET_KEY" "LANGFUSE_HOST" }}
+            {{- range $k := list "DISCORD_APPROVER_ROLE_ID" "LANGFUSE_PUBLIC_KEY" "LANGFUSE_SECRET_KEY" "LANGFUSE_HOST" }}
             - name: {{ $k }}
               valueFrom:
                 secretKeyRef: {name: oncall-copilot-secrets, key: {{ $k }}, optional: true}
@@ -40,4 +51,4 @@ spec:
             initialDelaySeconds: 10
           resources:
             requests: {memory: 128Mi}
-            limits: {memory: 256Mi}
+            limits: {memory: 768Mi}  # idle ~210Mi; `kubectl exec ... copilot.approve` is a 2nd process in the same cgroup

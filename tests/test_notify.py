@@ -70,6 +70,36 @@ def test_huge_root_cause_keeps_first_quote():
 def test_post_disables_mentions(monkeypatch):
     from copilot.notify import post_message
     post = Mock()
+    post.return_value.json.return_value = {"id": "m1"}
     monkeypatch.setattr("copilot.notify.httpx.post", post)
     post_message("tok", "chan", "@everyone hi")
     assert post.call_args.kwargs["json"] == {"content": "@everyone hi", "allowed_mentions": {"parse": []}}
+
+
+def test_post_with_buttons_and_reply(monkeypatch):
+    from copilot.notify import buttons, post_message
+    post = Mock()
+    post.return_value.json.return_value = {"id": "m42"}
+    monkeypatch.setattr("copilot.notify.httpx.post", post)
+    assert post_message("tok", "chan", "hi", components=buttons("i1"), reply_to="m1") == "m42"
+    j = post.call_args.kwargs["json"]
+    assert j["components"] == buttons("i1") and j["message_reference"] == {"message_id": "m1"}
+    assert j["allowed_mentions"] == {"parse": []}
+    ids = [b["custom_id"] for b in j["components"][0]["components"]]
+    assert ids == ["oc:approve:i1", "oc:reject:i1"]
+
+
+def test_format_message_says_approval_window():
+    d = Diagnosis(category="oom", root_cause="r", quotes=[], action="restart", target="orders")
+    assert format_message("abc", ALERT, d, True).endswith("Proposed action: restart orders — approve within 30 min")
+    assert format_message("abc", ALERT, D_NONE, True).endswith("Proposed action: none")
+
+
+def test_format_outcome_per_status():
+    from copilot.notify import format_outcome
+    s = {"action_result": "rolled back orders", "approver": "bob"}
+    assert format_outcome({**s, "outcome": "resolved"}) == "✅ rolled back orders; alert cleared"
+    assert format_outcome({**s, "outcome": "still_firing"}, 10) == "⚠️ rolled back orders; alert still firing after 10 min"
+    assert format_outcome({**s, "outcome": "action_failed", "action_result": "boom"}) == "❌ action failed: boom"
+    assert format_outcome({**s, "outcome": "rejected"}) == "Rejected by bob, no change made"
+    assert format_outcome({**s, "outcome": "expired"}) == "Approval expired, no change made"

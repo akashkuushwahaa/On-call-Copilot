@@ -70,7 +70,7 @@ echo "==> secrets from SSM Parameter Store"
 for key in DISCORD_BOT_TOKEN DISCORD_CHANNEL_ID GOOGLE_API_KEY; do
   fetch "$key" >>"$work/env" || { echo "cannot read required parameter /oncall-copilot/$key"; exit 1; }
 done
-for key in LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST; do
+for key in DISCORD_APPROVER_ROLE_ID LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST; do
   rc=0
   fetch "$key" >>"$work/env" || rc=$?
   case $rc in
