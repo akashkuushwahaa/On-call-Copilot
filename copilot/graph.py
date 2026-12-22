@@ -18,6 +18,7 @@ class IncidentState(TypedDict, total=False):
     triage: Triage
     evidence: Evidence
     diagnosis: Diagnosis
+    diagnosis_raw: Diagnosis  # as the model wrote it; verify never touches it
     verified: bool
     message_id: str | None
     decision: str
@@ -68,7 +69,11 @@ def build_graph(triage_llm, diagnose_llm, gather_fn: Callable[[Alert], Evidence]
     g = StateGraph(IncidentState)
     g.add_node("triage", lambda s: {"triage": triage(s["alert"], triage_llm)})
     g.add_node("gather_evidence", lambda s: {"evidence": gather_fn(s["alert"])})
-    g.add_node("diagnose", lambda s: {"diagnosis": diagnose(s["alert"], s["triage"], s["evidence"], diagnose_llm)})
+    def diagnose_node(s):
+        d = diagnose(s["alert"], s["triage"], s["evidence"], diagnose_llm)
+        return {"diagnosis": d, "diagnosis_raw": d}
+
+    g.add_node("diagnose", diagnose_node)
     g.add_node("verify", verify_node)
     g.add_node("notify", lambda s: {"message_id": notify_fn(s)})
     g.add_node("approval", approval_node)

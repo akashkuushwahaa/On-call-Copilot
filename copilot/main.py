@@ -78,7 +78,7 @@ def build_runtime(s: Settings) -> Runtime:
     post = functools.partial(post_message, s.discord_token, s.discord_channel_id)
     saver = make_saver(r)
     # Bounded calls: with no timeout one hung Gemini request stalls the single worker forever.
-    llm = functools.partial(init_chat_model, timeout=90, max_retries=2)
+    llm = functools.partial(init_chat_model, timeout=90, max_retries=2, temperature=0)
 
     def notify(st):
         d = st["diagnosis"]

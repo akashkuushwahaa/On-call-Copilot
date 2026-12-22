@@ -185,3 +185,16 @@ def test_report_raises_is_swallowed(fake_redis):
     g = make(report=MagicMock(side_effect=RuntimeError("discord down")))
     start(g, "i1")
     assert resume(g, fake_redis, "i1", "approve", "alice") == "resolved"
+
+
+def test_raw_diagnosis_survives_verify():
+    st = start(make(quote="fake quote not in evidence"), "i9")
+    assert st["diagnosis"].quotes == [] and st["diagnosis"].action == "none"
+    assert st["diagnosis_raw"].quotes == ["fake quote not in evidence"] and st["diagnosis_raw"].action == "rollback"
+
+
+def test_raw_diagnosis_roundtrips_checkpoint_serde():
+    from copilot.main import make_serde
+    s = make_serde()
+    d = Diagnosis(category="oom", root_cause="r", quotes=["q"], action="restart", target="p")
+    assert s._revive_if_needed(s.loads_typed(s.dumps_typed({"diagnosis_raw": d}))) == {"diagnosis_raw": d}

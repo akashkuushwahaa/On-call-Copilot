@@ -91,11 +91,14 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
         s = graph.invoke({"incident_id": iid, "alert": alert},
                          config={"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
                                  "metadata": {"incident_id": iid, "langfuse_session_id": iid}})
+        diagnosed_at = time.time()
         d, paused = s["diagnosis"], "__interrupt__" in s
         fields_out = {
             "status": "awaiting_approval" if paused else "diagnosed", "category": d.category, "action": d.action, "target": d.target or "",
             "verified": int(s["verified"]), "root_cause": d.root_cause,
             "alert_json": alert.model_dump_json(), "diagnosis_json": d.model_dump_json(),
+            "triage_json": s["triage"].model_dump_json(), "evidence_json": s["evidence"].model_dump_json(),
+            "diagnosis_raw_json": s["diagnosis_raw"].model_dump_json(), "diagnosed_at": diagnosed_at,
         }
     except Exception as e:
         log.exception("incident %s failed", iid)
