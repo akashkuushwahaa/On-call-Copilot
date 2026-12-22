@@ -76,3 +76,26 @@ def test_gate_fails_below_threshold(tmp_path):
 def test_empty_recordings_exit_2(tmp_path):
     (tmp_path / "r").mkdir()
     assert main(["--recordings", str(tmp_path / "r")], LLM(diag())) == 2
+
+
+def test_writes_counted_when_graph_raises(tmp_path, monkeypatch):
+    import eval.replay as rp
+
+    def fake(_t, _d, _g, _n, act, *_a):
+        class G:
+            def invoke(self, *_):
+                act(None, None)
+                raise RuntimeError("boom")
+        return G()
+
+    monkeypatch.setattr(rp, "build_graph", fake)
+    assert replay_one(rec(), LLM(diag()), InMemorySaver())["writes"] == 1
+    args, llm = _setup(tmp_path, {"category_accuracy": 0, "evidence_precision": 0, "action_accuracy": 0})
+    assert main(args, llm) == 1
+
+
+def test_missing_threshold_key_fails_closed(tmp_path):
+    import pytest
+    args, llm = _setup(tmp_path, {"category_accuracy": 0})
+    with pytest.raises(KeyError):
+        main(args, llm)

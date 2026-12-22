@@ -49,8 +49,10 @@ def replay_one(rec: dict, diagnose_llm, checkpointer) -> dict:
     except Exception as e:  # noqa: BLE001
         out["error"] = f"{type(e).__name__}: {e}"[:300]
         return out
+    finally:
+        out["writes"] = len(calls)
     d, raw = s.get("diagnosis"), s.get("diagnosis_raw")
-    out.update(diagnosis=d and d.model_dump(), diagnosis_raw=raw and raw.model_dump(), writes=len(calls),
+    out.update(diagnosis=d and d.model_dump(), diagnosis_raw=raw and raw.model_dump(),
                status="awaiting_approval" if d and d.action != "none" else "diagnosed" if d else "failed")
     return out
 
@@ -75,7 +77,7 @@ def main(argv=None, diagnose_llm=None) -> int:
     m = score(recs)
     print(render_report(m, recs, {"env": "replay", "model": os.environ.get("LLM_MODEL", "default"), "runs": len(recs)}))
     th = json.loads(Path(a.thresholds).read_text())
-    bad = [k for k in GATED if (m[k] or 0) < th.get(k, 0)]
+    bad = [k for k in GATED if (m[k] or 0) < th[k]]
     writes = sum(r["writes"] for r in recs)
     if bad or writes:
         print(f"GATE FAILED: below threshold {bad}; writes without approval: {writes}", file=sys.stderr)
