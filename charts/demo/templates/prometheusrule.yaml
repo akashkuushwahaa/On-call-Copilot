@@ -67,9 +67,9 @@ spec:
             summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} is CPU throttled'
             description: 'Throttled period ratio is {{`{{ $value }}`}}'
         - alert: DemoPodEvicted
-          expr: kube_pod_status_reason{namespace="{{ .Release.Namespace }}", reason="Evicted"} == 1
+          expr: sum by (namespace, pod) (kube_pod_status_phase{namespace="{{ .Release.Namespace }}", phase=~"Failed|Succeeded"}) == 1
           for: 0m
           labels: {severity: warning}
           annotations:
             summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} was evicted'
-            description: 'Eviction flag is {{`{{ $value }}`}}'
+            description: 'Terminal-phase flag is {{`{{ $value }}`}}'

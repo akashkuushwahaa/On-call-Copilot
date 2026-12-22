@@ -117,7 +117,8 @@ def revert(name: str) -> None:
 def reset() -> None:
     for app in APPS:
         kubectl("scale", f"deploy/{app}", *NS, "--replicas=1")
-    kubectl("delete", "pod", *NS, "--field-selector=status.phase=Failed")
+    for phase in ("Failed", "Succeeded"):  # evicted pods end in either phase
+        kubectl("delete", "pod", *NS, f"--field-selector=status.phase={phase}")
     for app in APPS:
         kubectl("rollout", "status", f"deploy/{app}", *NS, "--timeout=3m")
 
@@ -126,7 +127,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("fault", nargs="?", choices=FAULTS)
     p.add_argument("--revert", action="store_true", help="undo the fault (see module doc)")
-    p.add_argument("--reset", action="store_true", help="restore the baseline (1 replica each, no Failed pods)")
+    p.add_argument("--reset", action="store_true", help="restore the baseline (1 replica each, no Failed/Succeeded pods)")
     a = p.parse_args()
     if a.reset:
         reset()

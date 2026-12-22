@@ -87,3 +87,4 @@ def test_reset_restores_baseline(monkeypatch):
         assert f.has("scale", f"deploy/{d}", "--replicas=1")
         assert f.has("rollout status", f"deploy/{d}")
     assert f.has("delete pod", "status.phase=Failed")
+    assert f.has("delete pod", "status.phase=Succeeded")
