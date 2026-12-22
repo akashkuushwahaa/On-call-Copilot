@@ -7,7 +7,7 @@ spec:
     - name: demo
       rules:
         - alert: DemoPodCrashLooping
-          expr: kube_pod_container_status_waiting_reason{namespace="{{ .Release.Namespace }}", reason="CrashLoopBackOff"} == 1
+          expr: max_over_time(kube_pod_container_status_waiting_reason{namespace="{{ .Release.Namespace }}", reason="CrashLoopBackOff"}[2m]) == 1  # waiting flaps with the crash runs
           for: 1m
           labels: {severity: warning}
           annotations:
@@ -24,3 +24,52 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} is not ready'
+        - alert: DemoContainerOOMKilled
+          expr: kube_pod_container_status_last_terminated_reason{namespace="{{ .Release.Namespace }}", reason="OOMKilled"} == 1
+          for: 0m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} was OOMKilled'
+            description: 'Last termination reason is OOMKilled (value {{`{{ $value }}`}})'
+        - alert: DemoHighErrorRate
+          expr: |
+            sum by (namespace, pod) (rate(http_requests_total{namespace="{{ .Release.Namespace }}", status="500"}[1m]))
+              / sum by (namespace, pod) (rate(http_requests_total{namespace="{{ .Release.Namespace }}"}[1m])) > 0.2
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} returns many 500s'
+            description: '500 ratio is {{`{{ $value }}`}}'
+        - alert: DemoUpstreamUnavailable
+          expr: |
+            sum by (namespace, pod) (rate(http_requests_total{namespace="{{ .Release.Namespace }}", status="502"}[1m]))
+              / sum by (namespace, pod) (rate(http_requests_total{namespace="{{ .Release.Namespace }}"}[1m])) > 0.2
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} cannot reach its upstream'
+            description: '502 ratio is {{`{{ $value }}`}}'
+        - alert: DemoHighLatency
+          expr: |
+            histogram_quantile(0.9, sum by (namespace, pod, le) (rate(http_request_duration_seconds_bucket{namespace="{{ .Release.Namespace }}"}[1m]))) > 1
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} p90 latency is high'
+            description: 'p90 latency is {{`{{ $value }}`}}s'
+        - alert: DemoCPUThrottled
+          expr: |
+            sum by (namespace, pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="{{ .Release.Namespace }}", container!=""}[1m]))
+              / sum by (namespace, pod) (rate(container_cpu_cfs_periods_total{namespace="{{ .Release.Namespace }}", container!=""}[1m])) > 0.3
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} is CPU throttled'
+            description: 'Throttled period ratio is {{`{{ $value }}`}}'
+        - alert: DemoPodEvicted
+          expr: kube_pod_status_reason{namespace="{{ .Release.Namespace }}", reason="Evicted"} == 1
+          for: 0m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} was evicted'
+            description: 'Eviction flag is {{`{{ $value }}`}}'

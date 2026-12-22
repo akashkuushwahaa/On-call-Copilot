@@ -46,11 +46,16 @@ to pick it up.
 ### 3. Smoke test
 
 ```bash
-scripts/smoke.sh                 # all three faults
+scripts/smoke.sh                 # the default three faults (any of the ten can be named)
 scripts/smoke.sh bad_image       # or just one
 ```
 
-For each fault (`bad_image`, `bad_deploy_crash`, `bad_probe`, all on Deployment `orders`) it runs
+The injector (`chaos/inject.py <fault> [--revert]`, `--reset` restores the baseline) knows ten faults:
+`oom`, `bad_deploy_crash`, `bad_image`, `bad_deploy_errors`, `bad_probe`, `dependency_down`, `cpu_saturation`,
+`resource_exhaustion`, `slow_dependency`, `disk_pressure`. Config faults on `orders` revert with `rollout undo` only if
+nobody changed the revision since (annotation `chaos.oncall/injected-revision`); runtime faults revert by deleting the pods.
+
+For each fault (default `bad_image`, `bad_deploy_crash`, `bad_probe`, all on Deployment `orders`) it runs
 `chaos/inject.py`, waits up to 5 minutes for a new `incident:*` hash in Redis, prints its `status`,
 `category`, `verified` (1/0), `action` and `target`, then reverts with `kubectl rollout undo` and waits for the
 rollout. Expect a Discord message per fault. A fault takes about 2-3 minutes: alert rules need 1-2 minutes of

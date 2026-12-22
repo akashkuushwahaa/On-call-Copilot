@@ -18,6 +18,7 @@ prometheus:
   prometheusSpec:
     retention: 24h
     ruleSelectorNilUsesHelmValues: false  # pick up PrometheusRules from any release (demo-alerts)
+    podMonitorSelectorNilUsesHelmValues: false  # pick up the demo PodMonitor
     resources:
       requests: {memory: 200Mi}
       limits: {memory: 450Mi}
