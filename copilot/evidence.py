@@ -67,6 +67,8 @@ def _trim(ev: Evidence, budget: int) -> None:
 def gather(alert: Alert, core: CoreV1Api, apps: AppsV1Api, budget_chars: int) -> Evidence:
     ns, pod_name = alert.namespace, alert.pod
     items: list[EvidenceItem] = []
+    if text := "\n".join(v for k in ("summary", "description") if (v := alert.annotations.get(k))):
+        items.append(EvidenceItem(source=f"alert/{alert.alertname}", text=text))
     deployment = alert.labels.get("deployment")
     pod = None
     if pod_name:

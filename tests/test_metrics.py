@@ -63,3 +63,17 @@ def test_render_report_has_headline_table():
     rs = [rec(), rec("oom", "oom", "restart", "orders-1-x")]
     out = render_report(score(rs), rs, {"env": "kind", "model": "m", "date": "d", "runs": 1})
     assert "| category_accuracy |" in out and "| oom |" in out and "| bad_deploy_crash |" in out
+
+
+def test_evidence_precision_ignores_source_tag():
+    r = rec()
+    r["diagnosis_raw"]["quotes"] = ["[logs/orders-1] Error: DATABASE_URL is not set"]
+    assert score([r])["evidence_precision"] == 1
+
+
+def test_provider_failures_are_counted_and_still_wrong():
+    rs = [rec(), *(rec(status="failed", diagnosis=None, error=e)
+                   for e in ("503 x", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "KeyError"))]
+    m = score(rs)
+    assert m["provider_failures"] == 4 and m["n"] == 6 and m["category_accuracy"] == 1 / 6
+    assert "| provider_failures | 4 |" in render_report(m, rs, {})

@@ -77,7 +77,7 @@ def _wait(clock, timeout_s: float, poll, every: float = 10):
         clock.sleep(every)
 
 
-def reset(kube, timeout_s=600, clock=Clock) -> None:
+def reset(kube, timeout_s=600, clock=Clock, am_flush_s=75) -> None:
     sweep(kube)
     kube.run([*INJECT, "--reset"])
     for pat in ("dedupe:*", "action_lock:*"):
@@ -93,6 +93,7 @@ def reset(kube, timeout_s=600, clock=Clock) -> None:
 
     if not _wait(clock, timeout_s, quiet):
         raise RuntimeError("demo not quiet and healthy after reset")
+    clock.sleep(am_flush_s)  # let Alertmanager flush "resolved" (group_interval), else the re-fire is suppressed
 
 
 def _load(kube, key: str) -> dict:

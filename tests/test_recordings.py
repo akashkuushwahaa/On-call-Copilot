@@ -5,7 +5,8 @@ PATTERNS = [r"AIza[0-9A-Za-z_\-]{35}", r"[MN][A-Za-z\d]{23,}\.[\w-]{6}\.[\w-]{27
 
 
 def test_recordings_have_no_secret_shaped_strings():
-    for f in (Path(__file__).parent.parent / "eval" / "recordings").glob("*.json"):
+    root = Path(__file__).parent.parent / "eval"
+    for f in [*root.glob("recordings/*.json"), *root.glob("runs/**/*.json"), *root.glob("runs/**/*.jsonl")]:
         text = f.read_text(encoding="utf-8")
         for p in PATTERNS:
             assert not re.search(p, text), f"{f.name} matches {p}"

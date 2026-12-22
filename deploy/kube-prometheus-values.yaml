@@ -32,6 +32,7 @@ alertmanager:
     route:
       group_by: [alertname, namespace, pod]
       group_wait: 10s
+      group_interval: 1m  # default 5m suppresses a re-fire right after resolve
       repeat_interval: 4h
       receiver: copilot
       routes: []  # drop the chart's Watchdog route to the 'null' receiver

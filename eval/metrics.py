@@ -4,7 +4,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from copilot.verify import normalize
+from copilot.verify import quote_hits
 from eval.catalog import FAULTS
 
 
@@ -38,9 +38,9 @@ def _ok(r: dict) -> tuple[bool, bool]:
 
 
 def _quote_hits(r: dict) -> tuple[int, int]:
-    texts = [normalize(i["text"]) for i in (r.get("evidence") or {}).get("items", [])]
+    texts = [i["text"] for i in (r.get("evidence") or {}).get("items", [])]
     qs = (r.get("diagnosis_raw") or {}).get("quotes", [])
-    return sum(len(nq := normalize(q)) >= 8 and any(nq in t for t in texts) for q in qs), len(qs)
+    return sum(quote_hits(q, texts) for q in qs), len(qs)
 
 
 def score(records: list[dict]) -> dict:
@@ -63,6 +63,8 @@ def score(records: list[dict]) -> dict:
     return {
         "n": n,
         "failures": sum(_failed(r) for r in records),
+        "provider_failures": sum(
+            any(s in (r.get("error") or "") for s in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED")) for r in records),
         "category_accuracy": sum(c for c, _ in oks) / n if n else None,
         "evidence_precision": sum(h for h, _ in hits) / quotes if quotes else None,
         "no_quote_incidents": sum(not _failed(r) and t == 0 for r, (_, t) in zip(records, hits)),

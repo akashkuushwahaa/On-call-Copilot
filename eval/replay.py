@@ -60,7 +60,7 @@ def replay_one(rec: dict, diagnose_llm, checkpointer) -> dict:
 def _llm():
     from langchain.chat_models import init_chat_model
     return init_chat_model(os.environ.get("LLM_MODEL", "google_genai:gemini-3.5-flash-lite"),
-                           temperature=0, timeout=90, max_retries=2)
+                           temperature=0, timeout=90, max_retries=5)
 
 
 def main(argv=None, diagnose_llm=None) -> int:

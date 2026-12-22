@@ -45,7 +45,7 @@ def test_escalate_categories_allow_no_action():
 def test_quote_must_match_within_one_item_not_across_sources():
     ev = Evidence(items=[EvidenceItem(source="pod/orders-1", text="phase=Running"),
                          EvidenceItem(source="logs/orders-1", text="booting service")])
-    _, ok = verify(d(quotes=["[pod/orders-1] phase=Running"]), ev, A); assert not ok
+    _, ok = verify(d(quotes=["[pod/orders-1] phase=Running booting service"]), ev, A); assert not ok
     _, ok = verify(d(quotes=["Running\n[logs/orders-1] booting"]), ev, A); assert not ok
 
 
@@ -80,3 +80,14 @@ def test_scale_up_refuses_healthy_unrelated_deployment_allows_alerting_and_under
     dd = d(category="dependency_down", action="scale_up", quotes=["connect to inventory refused"])
     for t, want in [("postgres", "none"), ("inventory", "scale_up"), ("web", "scale_up"), ("orders", "scale_up")]:
         assert verify(dd.model_copy(update={"target": t}), ev, A)[0].action == want, t
+
+
+def test_tagged_quote_with_real_text_is_kept():
+    q = "[logs/orders-68679759d-hz9rl] Error: DATABASE_URL is not set"
+    out, ok = verify(d(quotes=[q]), EV, A)
+    assert ok and out.quotes == [q] and out.action == "rollback"
+
+
+def test_tagged_quote_with_fake_text_is_rejected():
+    out, ok = verify(d(quotes=["[logs/orders-1] the database url is missing"]), EV, A)
+    assert not ok and out.action == "none"

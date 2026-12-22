@@ -17,10 +17,17 @@ ALLOWED_ACTIONS: dict[str, frozenset[str]] = {
 }
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_SOURCE_TAG = re.compile(r"^\s*\[[^\]\n]{1,200}\]\s*")  # the "[<source>] " prefix evidence is shown with
 
 
 def normalize(s: str) -> str:
     return " ".join(_ANSI.sub("", s).split())
+
+
+def quote_hits(q: str, texts: list[str]) -> bool:
+    """Is q (minus one copied source tag) at least 8 chars and found within a single text?"""
+    nq = normalize(_SOURCE_TAG.sub("", q, count=1))
+    return len(nq) >= 8 and any(nq in normalize(t) for t in texts)
 
 
 def allowed_targets(alert: Alert, ev: Evidence, action: str) -> set[str]:
@@ -43,8 +50,8 @@ def allowed_targets(alert: Alert, ev: Evidence, action: str) -> set[str]:
 
 
 def verify(d: Diagnosis, ev: Evidence, alert: Alert) -> tuple[Diagnosis, bool]:
-    texts = [normalize(i.text) for i in ev.items]
-    kept = [q for q in d.quotes if len(nq := normalize(q)) >= 8 and any(nq in t for t in texts)]
+    texts = [i.text for i in ev.items]
+    kept = [q for q in d.quotes if quote_hits(q, texts)]
     ok = bool(kept)
     allowed = (ok and d.action in ALLOWED_ACTIONS[d.category]
                and d.target in allowed_targets(alert, ev, d.action))

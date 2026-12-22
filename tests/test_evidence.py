@@ -4,7 +4,8 @@ from unittest.mock import MagicMock
 from kubernetes.client.exceptions import ApiException
 
 from copilot.evidence import gather
-from copilot.models import Alert
+from copilot.models import Alert, Diagnosis
+from copilot.verify import verify
 
 POD = "orders-7d9-x"
 
@@ -115,3 +116,15 @@ def test_gather_lists_deployments():
     ev = gather(_alert(), core, apps, 10000)
     item = next(i for i in ev.items if i.source == "deployments/demo")
     assert "inventory ready=0/0" in item.text
+
+
+def test_alert_annotations_are_first_evidence_and_quotable():
+    core, apps = _clients()
+    alert = _alert().model_copy(update={"annotations": {
+        "summary": "Pod demo/orders-x is CPU throttled", "description": "Throttled period ratio is 0.43"}})
+    ev = gather(alert, core, apps, 10000)
+    assert ev.items[0].source == "alert/A"
+    assert ev.items[0].text == "Pod demo/orders-x is CPU throttled\nThrottled period ratio is 0.43"
+    dg = Diagnosis(category="cpu_saturation", root_cause="x", quotes=["Throttled period ratio is 0.43"],
+                   action="none", target=None)
+    assert verify(dg, ev, alert)[1]

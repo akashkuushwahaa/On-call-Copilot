@@ -169,7 +169,7 @@ def test_since_has_skew_margin(tmp_path):
     f = FAULTS["bad_probe"]
     clock = FakeClock()
     # an alert starting 10s before the injection (clock skew) is still accepted
-    k = FakeKube(incidents={"abc": inc("abc", f.alert, "diagnosed", starts=live._iso(clock.t - 10))})
+    k = FakeKube(incidents={"abc": inc("abc", f.alert, "diagnosed", starts=live._iso(clock.t + 75 - 10))})  # injection follows the 75s flush wait
     assert live.run_one(k, clock, f, 1, tmp_path, cost=lambda i: None)["incident_id"] == "abc"
 
 
@@ -188,3 +188,11 @@ def test_revert_failure_does_not_mask_quota(tmp_path):
     k = FakeKube(incidents={"abc": bad})
     k.fail_on = "--revert"
     assert live.main(["--runs", "1", "--faults", "bad_probe", "--out", str(tmp_path / "o")], kube=k, clock=FakeClock(), rec_dir=tmp_path) == 3
+
+
+def test_reset_waits_for_alertmanager_flush_after_quiet():
+    for kw, want in (({}, 75), ({"am_flush_s": 5}, 5)):
+        clock = FakeClock()
+        start = clock.t
+        live.reset(FakeKube(), clock=clock, **kw)
+        assert clock.t - start == want
