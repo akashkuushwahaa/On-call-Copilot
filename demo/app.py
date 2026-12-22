@@ -129,7 +129,7 @@ def index():
         try:
             with urllib.request.urlopen(url, timeout=5) as r:
                 return {"service": SERVICE, "downstream": r.read().decode()}
-        except (urllib.error.HTTPError, urllib.error.URLError) as e:
+        except OSError as e:  # URLError, HTTPError, TimeoutError, ConnectionResetError
             log.error("ERROR upstream %s failed: %s", url, e)
             return JSONResponse({"error": "upstream failed"}, status_code=502)
     try:

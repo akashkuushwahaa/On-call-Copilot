@@ -158,3 +158,28 @@ def test_conn_leak_holds_connections(load, monkeypatch):
     assert len(mod.LEAKED_CONNS) == 3
     c.post("/fault/reset")
     assert mod.LEAKED_CONNS == []
+
+
+def test_unhandled_exception_counts_as_500(load, sql, monkeypatch):
+    mod, _ = load(DATABASE_URL="x")
+    c = TestClient(mod.app, raise_server_exceptions=False)
+
+    def boom():
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(mod, "_burn", boom)
+    c.post("/fault/cpu")
+    assert c.get("/").status_code == 500
+    assert 'http_requests_total{status="500"} 1.0' in c.get("/metrics").text
+
+
+def test_downstream_timeout_returns_502(load, monkeypatch, caplog):
+    mod, c = load(DOWNSTREAM="http://orders:8000")
+
+    def boom(*a, **k):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(mod.urllib.request, "urlopen", boom)
+    with caplog.at_level(logging.INFO):
+        assert c.get("/").status_code == 502
+    assert "upstream http://orders:8000/ failed" in caplog.text
