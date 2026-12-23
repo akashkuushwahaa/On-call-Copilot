@@ -1,0 +1,24 @@
+{
+  "fault": "disk_pressure",
+  "round": 7,
+  "alerts": [
+    {
+      "fingerprint": "e387b491b9fced1d",
+      "alertname": "DemoPodEvicted",
+      "namespace": "demo",
+      "pod": "orders-5974c588f8-6mrbw",
+      "labels": {
+        "alertname": "DemoPodEvicted",
+        "namespace": "demo",
+        "pod": "orders-5974c588f8-6mrbw",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "Terminal-phase flag is 1",
+        "summary": "Pod demo/orders-5974c588f8-6mrbw was evicted"
+      },
+      "starts_at": "2026-12-23T21:16:24.382Z"
+    }
+  ]
+}

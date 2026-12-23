@@ -1,0 +1,30 @@
+{
+  "fault": "bad_probe",
+  "round": 6,
+  "alerts": [
+    {
+      "fingerprint": "034f8e8e8b6bb2bb",
+      "alertname": "DemoPodNotReady",
+      "namespace": "demo",
+      "pod": "orders-547c68fb46-47vqd",
+      "labels": {
+        "alertname": "DemoPodNotReady",
+        "condition": "false",
+        "container": "kube-state-metrics",
+        "endpoint": "http",
+        "instance": "10.42.0.197:8080",
+        "job": "kube-state-metrics",
+        "namespace": "demo",
+        "pod": "orders-547c68fb46-47vqd",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "service": "kube-prometheus-stack-kube-state-metrics",
+        "severity": "warning",
+        "uid": "a262a44f-40b3-45f8-9fcd-ac1f390b20eb"
+      },
+      "annotations": {
+        "summary": "Pod demo/orders-547c68fb46-47vqd is not ready"
+      },
+      "starts_at": "2026-12-23T20:04:54.382Z"
+    }
+  ]
+}

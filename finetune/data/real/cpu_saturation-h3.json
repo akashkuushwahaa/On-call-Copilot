@@ -1,0 +1,24 @@
+{
+  "fault": "cpu_saturation",
+  "round": 3,
+  "alerts": [
+    {
+      "fingerprint": "76ac8ef175d5fc1f",
+      "alertname": "DemoCPUThrottled",
+      "namespace": "demo",
+      "pod": "orders-5974c588f8-5xlm9",
+      "labels": {
+        "alertname": "DemoCPUThrottled",
+        "namespace": "demo",
+        "pod": "orders-5974c588f8-5xlm9",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "Throttled period ratio is 0.419047619047619",
+        "summary": "Pod demo/orders-5974c588f8-5xlm9 is CPU throttled"
+      },
+      "starts_at": "2026-12-23T17:47:54.382Z"
+    }
+  ]
+}

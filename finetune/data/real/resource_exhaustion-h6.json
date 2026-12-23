@@ -1,0 +1,24 @@
+{
+  "fault": "resource_exhaustion",
+  "round": 6,
+  "alerts": [
+    {
+      "fingerprint": "e4a64e2123476e80",
+      "alertname": "DemoHighErrorRate",
+      "namespace": "demo",
+      "pod": "inventory-6b794fcc85-59744",
+      "labels": {
+        "alertname": "DemoHighErrorRate",
+        "namespace": "demo",
+        "pod": "inventory-6b794fcc85-59744",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "500 ratio is 1",
+        "summary": "Pod demo/inventory-6b794fcc85-59744 returns many 500s"
+      },
+      "starts_at": "2026-12-23T20:18:54.382Z"
+    }
+  ]
+}

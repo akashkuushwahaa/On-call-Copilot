@@ -1,0 +1,30 @@
+{
+  "fault": "bad_deploy_crash",
+  "round": 1,
+  "alerts": [
+    {
+      "fingerprint": "803b1eab05ecfb2e",
+      "alertname": "DemoPodCrashLooping",
+      "namespace": "demo",
+      "pod": "orders-68679759d-fbb2d",
+      "labels": {
+        "alertname": "DemoPodCrashLooping",
+        "container": "orders",
+        "endpoint": "http",
+        "instance": "10.42.0.197:8080",
+        "job": "kube-state-metrics",
+        "namespace": "demo",
+        "pod": "orders-68679759d-fbb2d",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "reason": "CrashLoopBackOff",
+        "service": "kube-prometheus-stack-kube-state-metrics",
+        "severity": "warning",
+        "uid": "3f31d94a-ad5d-47df-a75c-2c493e8c0fe5"
+      },
+      "annotations": {
+        "summary": "Pod demo/orders-68679759d-fbb2d is crash looping"
+      },
+      "starts_at": "2026-12-23T15:47:24.382Z"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "fault": "dependency_down",
+  "round": 3,
+  "alerts": [
+    {
+      "fingerprint": "8acd96706934412c",
+      "alertname": "DemoUpstreamUnavailable",
+      "namespace": "demo",
+      "pod": "frontend-5b6b788cd-lkmvf",
+      "labels": {
+        "alertname": "DemoUpstreamUnavailable",
+        "namespace": "demo",
+        "pod": "frontend-5b6b788cd-lkmvf",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "502 ratio is 1",
+        "summary": "Pod demo/frontend-5b6b788cd-lkmvf cannot reach its upstream"
+      },
+      "starts_at": "2026-12-23T17:42:54.382Z"
+    },
+    {
+      "fingerprint": "2ea0f8279629b710",
+      "alertname": "DemoUpstreamUnavailable",
+      "namespace": "demo",
+      "pod": "orders-5974c588f8-5xlm9",
+      "labels": {
+        "alertname": "DemoUpstreamUnavailable",
+        "namespace": "demo",
+        "pod": "orders-5974c588f8-5xlm9",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "502 ratio is 1",
+        "summary": "Pod demo/orders-5974c588f8-5xlm9 cannot reach its upstream"
+      },
+      "starts_at": "2026-12-23T17:43:24.382Z"
+    }
+  ]
+}

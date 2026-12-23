@@ -1,0 +1,24 @@
+{
+  "fault": "bad_deploy_errors",
+  "round": 6,
+  "alerts": [
+    {
+      "fingerprint": "d56e01ed2da66d7e",
+      "alertname": "DemoHighErrorRate",
+      "namespace": "demo",
+      "pod": "orders-854f878586-4l62r",
+      "labels": {
+        "alertname": "DemoHighErrorRate",
+        "namespace": "demo",
+        "pod": "orders-854f878586-4l62r",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "500 ratio is 1",
+        "summary": "Pod demo/orders-854f878586-4l62r returns many 500s"
+      },
+      "starts_at": "2026-12-23T19:59:54.382Z"
+    }
+  ]
+}

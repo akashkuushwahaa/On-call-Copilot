@@ -1,0 +1,60 @@
+{
+  "fault": "slow_dependency",
+  "round": 1,
+  "alerts": [
+    {
+      "fingerprint": "ced7c1234bf9e379",
+      "alertname": "DemoHighLatency",
+      "namespace": "demo",
+      "pod": "frontend-5b6b788cd-lkmvf",
+      "labels": {
+        "alertname": "DemoHighLatency",
+        "namespace": "demo",
+        "pod": "frontend-5b6b788cd-lkmvf",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "p90 latency is 2.35s",
+        "summary": "Pod demo/frontend-5b6b788cd-lkmvf p90 latency is high"
+      },
+      "starts_at": "2026-12-23T16:20:54.382Z"
+    },
+    {
+      "fingerprint": "d84e6279d74cd7ba",
+      "alertname": "DemoHighLatency",
+      "namespace": "demo",
+      "pod": "inventory-6b794fcc85-8nhsf",
+      "labels": {
+        "alertname": "DemoHighLatency",
+        "namespace": "demo",
+        "pod": "inventory-6b794fcc85-8nhsf",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "p90 latency is 2.35s",
+        "summary": "Pod demo/inventory-6b794fcc85-8nhsf p90 latency is high"
+      },
+      "starts_at": "2026-12-23T16:20:54.382Z"
+    },
+    {
+      "fingerprint": "ffa76672dba9547b",
+      "alertname": "DemoHighLatency",
+      "namespace": "demo",
+      "pod": "orders-5974c588f8-wbjlp",
+      "labels": {
+        "alertname": "DemoHighLatency",
+        "namespace": "demo",
+        "pod": "orders-5974c588f8-wbjlp",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "severity": "warning"
+      },
+      "annotations": {
+        "description": "p90 latency is 2.35s",
+        "summary": "Pod demo/orders-5974c588f8-wbjlp p90 latency is high"
+      },
+      "starts_at": "2026-12-23T16:20:54.382Z"
+    }
+  ]
+}

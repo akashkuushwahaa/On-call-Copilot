@@ -1,0 +1,31 @@
+{
+  "fault": "oom",
+  "round": 5,
+  "alerts": [
+    {
+      "fingerprint": "bcf0ab8140f2161f",
+      "alertname": "DemoContainerOOMKilled",
+      "namespace": "demo",
+      "pod": "orders-5974c588f8-gnnkd",
+      "labels": {
+        "alertname": "DemoContainerOOMKilled",
+        "container": "orders",
+        "endpoint": "http",
+        "instance": "10.42.0.197:8080",
+        "job": "kube-state-metrics",
+        "namespace": "demo",
+        "pod": "orders-5974c588f8-gnnkd",
+        "prometheus": "monitoring/kube-prometheus-stack-prometheus",
+        "reason": "OOMKilled",
+        "service": "kube-prometheus-stack-kube-state-metrics",
+        "severity": "warning",
+        "uid": "4c4456c9-1574-4b51-97ef-3011a450c952"
+      },
+      "annotations": {
+        "description": "Last termination reason is OOMKilled (value 1)",
+        "summary": "Pod demo/orders-5974c588f8-gnnkd was OOMKilled"
+      },
+      "starts_at": "2026-12-23T18:51:54.382Z"
+    }
+  ]
+}
