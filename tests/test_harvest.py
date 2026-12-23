@@ -1,5 +1,6 @@
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 from test_live import FakeClock
@@ -9,9 +10,9 @@ from eval import harvest
 from eval.catalog import FAULTS
 
 
-def am(alertname, fp, namespace="demo"):
+def am(alertname, fp, namespace="demo", state="active"):
     return {"fingerprint": fp, "startsAt": "2026-01-01T00:00:00Z", "annotations": {"summary": "s"},
-            "labels": {"alertname": alertname, "namespace": namespace, "pod": f"orders-{fp}"}, "status": {"state": "active"}}
+            "labels": {"alertname": alertname, "namespace": namespace, "pod": f"orders-{fp}"}, "status": {"state": state}}
 
 
 class FakeKube:
@@ -39,11 +40,13 @@ DOWN = "-n copilot scale deploy/oncall-copilot --replicas=0"
 
 
 def test_harvest_keeps_only_expected_alert(tmp_path):
-    k = FakeKube([am("DemoPodNotReady", "a"), am("DemoImagePullFailing", "b"), am("DemoImagePullFailing", "c", "other")])
+    k = FakeKube([am("DemoPodNotReady", "a"), am("DemoImagePullFailing", "b"), am("DemoImagePullFailing", "c", "other"),
+                  am("DemoImagePullFailing", "d", state="suppressed")])
     path = harvest.harvest_one(k, FakeClock(), FAULTS["bad_image"], 1, tmp_path)
     assert path == tmp_path / "bad_image-h1.json"
     data = json.loads(path.read_text())
     assert (data["fault"], data["round"]) == ("bad_image", 1)
+    assert not list(tmp_path.glob("*.tmp"))
     [alert] = data["alerts"]
     assert Alert(**alert) == Alert(fingerprint="b", alertname="DemoImagePullFailing", namespace="demo", pod="orders-b",
                                    labels=am("DemoImagePullFailing", "b")["labels"], annotations={"summary": "s"},
@@ -85,3 +88,13 @@ def test_harvest_timeout_writes_nothing(tmp_path):
     assert clock.t - start == 75 + 600  # flush wait, then the alert wait
     assert not list(tmp_path.iterdir())
     assert k.calls[-1].endswith("bad_image --revert")
+
+
+def test_harvest_interrupted_write_is_not_resumed_as_done(tmp_path, monkeypatch):
+    def killed(self, target):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Path, "replace", killed)
+    with pytest.raises(KeyboardInterrupt):
+        harvest.harvest_one(FakeKube([am("DemoImagePullFailing", "b")]), FakeClock(), FAULTS["bad_image"], 1, tmp_path)
+    assert not (tmp_path / "bad_image-h1.json").exists()

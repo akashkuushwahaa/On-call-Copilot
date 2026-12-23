@@ -50,7 +50,7 @@ def harvest_one(kube, clock, fault: Fault, round_: int, out_dir: Path) -> Path |
         kube.run([*INJECT, fault.name])
 
         def expected():
-            return [a for a in _demo_alerts(kube) if a["labels"].get("alertname") == fault.alert]
+            return [a for a in _demo_alerts(kube) if a["labels"].get("alertname") == fault.alert and a["status"]["state"] == "active"]
 
         if not (first := _wait(clock, 600, expected)):
             print(f"{path.stem}: {fault.alert} did not fire within 600s", file=sys.stderr)
@@ -58,8 +58,10 @@ def harvest_one(kube, clock, fault: Fault, round_: int, out_dir: Path) -> Path |
         clock.sleep(30)  # catch sibling pods
         found = {a["fingerprint"]: a for a in [*first, *expected()]}
         out_dir.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"fault": fault.name, "round": round_, "alerts": [_to_alert(a) for a in found.values()]},
-                                   indent=2), encoding="utf-8")
+        tmp = path.with_suffix(".tmp")  # a killed run must not leave a truncated file that resume treats as done
+        tmp.write_text(json.dumps({"fault": fault.name, "round": round_, "alerts": [_to_alert(a) for a in found.values()]},
+                                  indent=2), encoding="utf-8")
+        tmp.replace(path)
         print(f"{path.stem}: {len(found)} alert(s)")
         return path
     finally:
