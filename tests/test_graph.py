@@ -8,7 +8,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from copilot.actions import ActionRefused
 from copilot.approvals import resume
 from copilot.graph import build_graph
-from copilot.llm import diagnose
+from copilot.llm import diagnose, triage
 from copilot.models import Alert, Diagnosis, Evidence, EvidenceItem, Triage
 from copilot.notify import process_entry
 
@@ -198,3 +198,42 @@ def test_raw_diagnosis_roundtrips_checkpoint_serde():
     s = make_serde()
     d = Diagnosis(category="oom", root_cause="r", quotes=["q"], action="restart", target="p")
     assert s._revive_if_needed(s.loads_typed(s.dumps_typed({"diagnosis_raw": d}))) == {"diagnosis_raw": d}
+
+
+class BadTriage(Stub):
+    """Triage call returns `result`, or raises it if it is an exception; diagnose behaves like Stub."""
+
+    def __init__(self, result):
+        super().__init__(GOOD)
+        self.result = result
+
+    def with_structured_output(self, schema):
+        if schema is not Triage:
+            return super().with_structured_output(schema)
+
+        def invoke(_s, _m):
+            if isinstance(self.result, Exception):
+                raise self.result
+            return self.result
+
+        return type("R", (), {"invoke": invoke})()
+
+
+FALLBACK = Triage(category="unknown", confidence=0.0)
+
+
+def test_triage_falls_back_on_error(caplog):
+    assert triage(ALERT, BadTriage(ConnectionError("ollama down"))) == FALLBACK
+    assert "ollama down" in caplog.text
+
+
+def test_triage_falls_back_on_bad_category(caplog):
+    assert triage(ALERT, BadTriage(None)) == FALLBACK
+    assert "triage" in caplog.text
+
+
+def test_graph_runs_diagnose_after_triage_fallback():
+    g = build_graph(BadTriage(ConnectionError("down")), Stub(GOOD), lambda a: EV, lambda s: "m1",
+                    MagicMock(), MagicMock(), MagicMock(), InMemorySaver())
+    st = start(g, "i1")
+    assert st["triage"] == FALLBACK and st["diagnosis"].action == "rollback"

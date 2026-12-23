@@ -1,0 +1,75 @@
+{{- if .Values.ollama.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: oncall-copilot-ollama
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oncall-copilot-ollama
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate  # RWO volume: old pod must release it first
+  selector:
+    matchLabels:
+      app: oncall-copilot-ollama
+  template:
+    metadata:
+      labels:
+        app: oncall-copilot-ollama
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: ollama
+          image: {{ .Values.ollama.image }}
+          securityContext:
+            allowPrivilegeEscalation: false  # the image runs as root and keeps models in /root/.ollama
+          ports:
+            - containerPort: 11434
+          readinessProbe:
+            httpGet: {path: /, port: 11434}
+          resources: {{- toYaml .Values.ollama.resources | nindent 12 }}
+          volumeMounts:
+            - {name: models, mountPath: /root/.ollama}
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: oncall-copilot-ollama
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oncall-copilot-ollama
+spec:
+  type: ClusterIP
+  selector:
+    app: oncall-copilot-ollama
+  ports:
+    - port: 11434
+      targetPort: 11434
+---
+# Ollama has no auth: only the copilot may call it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: oncall-copilot-ollama
+spec:
+  podSelector:
+    matchLabels:
+      app: oncall-copilot-ollama
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: oncall-copilot
+      ports:
+        - {port: 11434, protocol: TCP}
+{{- end }}

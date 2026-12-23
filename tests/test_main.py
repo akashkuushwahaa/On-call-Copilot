@@ -41,3 +41,16 @@ def test_run_resume_adds_langfuse_tags(fake_redis, monkeypatch):
         rt = main.build_runtime(MagicMock(approval_timeout_s=60, recheck_timeout_s=60, evidence_budget_chars=1))
     rt.run_resume("i1", "timeout", "timeout")
     assert seen["m"] == {"langfuse_tags": ["bad_image", "rollback"]}
+
+
+def test_make_llm_ollama_disables_thinking():
+    llm = main.make_llm("ollama:oncall-triage:0.6b")
+    assert type(llm).__name__ == "ChatOllama" and llm.model == "oncall-triage:0.6b"
+    assert llm.reasoning is False and llm.temperature == 0
+    assert llm.client_kwargs == {"timeout": 60}  # a hung model must not stall the single worker
+
+
+def test_make_llm_other_providers_keep_bounded_retries():
+    with patch.object(main, "init_chat_model") as init:
+        main.make_llm("google_genai:m")
+    init.assert_called_once_with("google_genai:m", timeout=60, max_retries=5, temperature=0)

@@ -11,6 +11,7 @@ import redis
 from fastapi import FastAPI
 from kubernetes import client, config
 from langchain.chat_models import init_chat_model
+from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.redis import RedisSaver
 from langgraph.checkpoint.redis.jsonplus_redis import JsonPlusRedisSerializer
 
@@ -59,6 +60,13 @@ def make_timeout_resume(rt):
     return lambda iid: rt.run_resume(iid, "timeout", "timeout")
 
 
+def make_llm(model: str) -> BaseChatModel:
+    # Bounded calls: with no timeout one hung request stalls the single worker forever.
+    if model.startswith("ollama:"):  # server comes from OLLAMA_HOST; thinking off, as in training
+        return init_chat_model(model, temperature=0, reasoning=False, client_kwargs={"timeout": 60})
+    return init_chat_model(model, timeout=60, max_retries=5, temperature=0)
+
+
 @dataclass
 class Runtime:
     r: redis.Redis
@@ -77,8 +85,6 @@ def build_runtime(s: Settings) -> Runtime:
     core, apps = client.CoreV1Api(), client.AppsV1Api()
     post = functools.partial(post_message, s.discord_token, s.discord_channel_id)
     saver = make_saver(r)
-    # Bounded calls: with no timeout one hung Gemini request stalls the single worker forever.
-    llm = functools.partial(init_chat_model, timeout=60, max_retries=5, temperature=0)
 
     def notify(st):
         d = st["diagnosis"]
@@ -86,7 +92,7 @@ def build_runtime(s: Settings) -> Runtime:
         return post(text, components=buttons(st["incident_id"])) if d.action != "none" else post(text)
 
     graph = build_graph(
-        llm(s.triage_model), llm(s.llm_model),
+        make_llm(s.triage_model), make_llm(s.llm_model),
         lambda a: gather(a, core, apps, s.evidence_budget_chars),
         notify,
         lambda a, d: actions.execute(a, d, apps, core, r, s, now=datetime.now(UTC)),

@@ -1,9 +1,12 @@
+import logging
 import secrets
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from copilot.models import Alert, Diagnosis, Evidence, Triage
 from copilot.verify import ALLOWED_ACTIONS
+
+log = logging.getLogger(__name__)
 
 CATEGORIES = (
     "oom, bad_deploy_crash, bad_image, bad_deploy_errors, bad_probe, dependency_down, "
@@ -29,7 +32,14 @@ Rules:
 
 def triage(alert: Alert, llm) -> Triage:
     msgs = [SystemMessage(TRIAGE_PROMPT), HumanMessage(alert.model_dump_json())]
-    return llm.with_structured_output(Triage).invoke(msgs)
+    try:
+        t = llm.with_structured_output(Triage).invoke(msgs)
+        if isinstance(t, Triage):
+            return t
+        log.warning("triage returned %r, using unknown", t)
+    except Exception:  # triage is only a hint: never lose the incident over it
+        log.exception("triage failed, using unknown")
+    return Triage(category="unknown", confidence=0.0)
 
 
 def diagnose(alert: Alert, t: Triage, ev: Evidence, llm) -> Diagnosis:

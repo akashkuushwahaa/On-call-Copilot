@@ -34,6 +34,10 @@ spec:
             - {name: APPROVAL_TIMEOUT_S, value: {{ .Values.approvalTimeoutS | quote }}}
             - {name: RECHECK_TIMEOUT_S, value: {{ .Values.recheckTimeoutS | quote }}}
             - {name: ALERTMANAGER_URL, value: {{ .Values.alertmanagerUrl | quote }}}
+            {{- if .Values.ollama.enabled }}
+            - {name: TRIAGE_MODEL, value: {{ printf "ollama:%s" .Values.ollama.model | quote }}}
+            - {name: OLLAMA_HOST, value: "http://oncall-copilot-ollama:11434"}
+            {{- end }}
             {{- range $k := list "DISCORD_BOT_TOKEN" "DISCORD_CHANNEL_ID" "GOOGLE_API_KEY" }}
             - name: {{ $k }}
               valueFrom:
