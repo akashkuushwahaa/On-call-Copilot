@@ -18,6 +18,8 @@ uv run python -m eval.live --runs 3   # needs the k3d stack up; takes hours
 uv run python -m eval.replay          # needs only GOOGLE_API_KEY; the CI gate
 ```
 
+The CI replay gate is configured; its first CI run is pending (it needs the `GOOGLE_API_KEY` repo secret).
+
 ## Quickstart (local k3d)
 
 ### Prerequisites
@@ -343,15 +345,12 @@ k3d, 2026-12-22 (AWS was not run for plan 2):
 
 ## Known gaps
 
-Not tuned here; plan 3's eval owns prompt and model quality.
+Accuracy is measured in [eval/REPORT.md](eval/REPORT.md); no prompt was tuned against the eval.
 
-- **Category labels vary between runs.** Each fault was injected once per environment (fault → diagnosed category):
-  - k3d, 2026-12-17: `bad_image` → `bad_image` ✓; `bad_deploy_crash` → `bad_deploy_crash` ✓;
-    `bad_probe` → `bad_deploy_errors` (the rollback proposal was right).
-  - AWS, 2026-12-21: `bad_image` → `bad_probe` (action `none`); `bad_deploy_crash` → `bad_deploy_errors`
-    (rollback of `orders`); `bad_probe` → `bad_probe` ✓ (rollback).
-  - All 6 fault runs were diagnosed and verified (the quotes were found in the evidence), but the label and
-    action are not reliably right. This is a sample of one run each, not an accuracy figure; plan 3's eval measures it.
+- **Remaining model misses** (live eval, 2026-12-23, 3 runs per fault):
+  - `dependency_down`: category right 3/3, but action `none` instead of `scale_up inventory`.
+  - `resource_exhaustion`: one run labelled `dependency_down`; the other two chose `none` instead of `restart`.
+  - `disk_pressure`: one run labelled `resource_exhaustion`.
 - **Gemini free tier is the bottleneck.** `gemini-flash-latest` (resolved to `gemini-3.8-flash`) has a
   free-tier quota of 20 requests/day per model, and each incident costs 2 calls (triage + diagnose), so one
   smoke run plus retries used it up (429 `RESOURCE_EXHAUSTED`). `gemini-3.5-flash` answered, but with
@@ -363,7 +362,6 @@ Not tuned here; plan 3's eval owns prompt and model quality.
   is gone, so it comes back `unknown`. Raise `TIMEOUT_S` for `smoke.sh` if your model is slow.
 - **Upgrading a plan-1 release fails on the Redis Deployment strategy change.** Run
   `kubectl -n copilot delete deploy oncall-copilot-redis` before `helm upgrade`; the data is on the PVC.
-- **`bad_deploy_crash` often gets `verified=0`** (the model returns no quotes), so there are no buttons. Accuracy work is plan 3.
 - **Outcome entries (`executed`/`action_failed`/outcome) for one approval are written together after the run; the decision entry is written before it.**
 - **A copilot crash between an approved write and its recheck leaves the incident non-terminal (`awaiting_approval`); the decision is audited, the outcome is not.**
 - **The exec'd approve CLI builds the full runtime** in the copilot container, which is why its memory limit is 768Mi.

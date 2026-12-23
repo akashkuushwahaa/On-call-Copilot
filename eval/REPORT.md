@@ -65,6 +65,8 @@ Baseline numbers are recomputed with the current scorer.
 evidence. The baseline's `metrics.json` records 0.788, from the scorer of that day.
 `fix_resolution_rate` covers only the fixes that were executed (8 in the baseline, 18 in the published run).
 
+On the 22 completed baseline runs category was 19/22 (86 %); most of the category gain comes from eliminating failed runs.
+
 ## Bugs the eval caught (A-D)
 
 - **A. Tagged quotes rejected.** The model prefixed quotes with the `[source]` evidence tag, so the verifier's
@@ -110,6 +112,9 @@ there were none.
 - A verified quote exists in the evidence; that does not prove it supports the root cause.
 
 ## Extras
+
+Secondary alerts raised by the same fault; not scored.
+
 - bad_deploy_crash: other incident DemoPodNotReady: awaiting_approval/bad_deploy_crash
 - bad_deploy_crash: other incident DemoPodNotReady: awaiting_approval/bad_deploy_crash
 - bad_deploy_crash: other incident DemoPodNotReady: awaiting_approval/bad_deploy_errors
