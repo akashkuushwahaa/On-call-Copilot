@@ -1,5 +1,7 @@
 """Compare triage models on the held-out eval alerts (spec §8.4) and decide whether the fine-tuned one ships.
-Usage: python -m eval.triage_compare --models ft=ollama:...,base=ollama:...,big=google_genai:..."""
+Usage: python -m eval.triage_compare --models ft=ollama:oncall-triage:0.6b,big=ollama:oncall-triage:1.7b,\
+base=ollama:qwen3:0.6b,gemini=google_genai:gemini-3.5-flash-lite
+ft and big decide the ship line; other labels are context rows."""
 import argparse
 import json
 import platform
@@ -10,10 +12,16 @@ import time
 from pathlib import Path
 from typing import Any
 
+from langchain_core.exceptions import OutputParserException
+from pydantic import ValidationError
+
 from copilot.llm import triage
 from copilot.main import make_llm
 from copilot.models import Alert
 from eval.live import ROOT, Clock, _iso
+
+# The model answered, but badly: a miss. Any other exception is a provider/transport error.
+BAD_OUTPUT = (OutputParserException, ValidationError, json.JSONDecodeError)
 
 
 class _Recorder:
@@ -51,7 +59,7 @@ def compare(models: dict[str, Any], alerts: list[tuple[dict, str]], clock=time.p
                 start = clock()
                 t = triage(Alert(**alert), rec)
                 row["latency_s"] = clock() - start
-                if e := rec.error:
+                if (e := rec.error) and not isinstance(e, BAD_OUTPUT):
                     row["error"] = f"{type(e).__name__}: {str(e)[:200]}"
                     if "429" in str(e):  # as eval/live.py: stop, don't burn through the quota
                         quota = True
@@ -65,7 +73,7 @@ def compare(models: dict[str, Any], alerts: list[tuple[dict, str]], clock=time.p
         correct = sum(r["correct"] for r in scored)
         out[label] = {"n": len(scored), "correct": correct, "accuracy": correct / len(scored) if scored else None,
                       "p50_s": statistics.median(r["latency_s"] for r in scored) if scored else None,
-                      "errors": len(rows) - len(scored)}
+                      "errors": len(rows) - len(scored), **({"stopped": "429"} if quota else {})}
     return out
 
 
@@ -75,8 +83,11 @@ def render(rows: dict) -> str:
     for label, s in rows.items():
         acc = "-" if s["accuracy"] is None else f"{s['accuracy']:.1%}"
         p50 = "-" if s["p50_s"] is None else f"{s['p50_s']:.2f}"
-        cost = "n/a (Gemini free tier, $0 billed)" if label == "big" else "$0 (local CPU)"
-        lines.append(f"| {label} | {s['n']} | {s['correct']} | {acc} | {p50} | {s['errors']} | {cost} |")
+        n = f"{s['n']}/{s['n'] + s['errors']}" if s["errors"] else str(s["n"])
+        if s.get("stopped"):
+            n = f"n={n}, stopped: {s['stopped']}"
+        cost = "n/a (Gemini free tier, $0 billed)" if label == "gemini" else "$0 (local CPU)"
+        lines.append(f"| {label} | {n} | {s['correct']} | {acc} | {p50} | {s['errors']} | {cost} |")
     ft, big = rows.get("ft"), rows.get("big")
     if not (ft and big):
         verdict = "inconclusive (needs both ft and big)"
@@ -96,7 +107,7 @@ def _ollama_version() -> str:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--models", required=True, help="label=model,... (labels ft and big decide the ship line)")
+    p.add_argument("--models", required=True, help="label=model,...: ft (0.6b) vs big (1.7b) decides shipping; gemini and base are context")
     specs = dict(m.split("=", 1) for m in p.parse_args(argv).models.split(","))
     models = {label: make_llm(m) for label, m in specs.items()}  # fail on a bad spec before any call
     alerts = load_alerts()

@@ -1,5 +1,9 @@
 import json
 
+import pytest
+from langchain_core.exceptions import OutputParserException
+from pydantic import ValidationError
+
 from copilot.models import Triage
 from eval.triage_compare import compare, load_alerts, render
 
@@ -49,12 +53,36 @@ def test_compare_scores_and_latency():
 
 def test_quota_stops_that_model_only():
     rows = []
-    big = Llm("oom", RuntimeError("429 RESOURCE_EXHAUSTED"), "oom")
-    out = compare({"big": big, "ft": Llm("oom", "oom", "oom")}, ALERTS, on_row=rows.append)
-    assert big.answers == ["oom"]  # third alert never sent
-    assert out["big"] == {"n": 1, "correct": 1, "accuracy": 1.0, "p50_s": out["big"]["p50_s"], "errors": 2}
-    assert [r["error"] for r in rows if r["model"] == "big"][2].startswith("not run")
+    gemini = Llm("oom", RuntimeError("429 RESOURCE_EXHAUSTED"), "oom")
+    out = compare({"gemini": gemini, "ft": Llm("oom", "oom", "oom")}, ALERTS, on_row=rows.append)
+    assert gemini.answers == ["oom"]  # third alert never sent
+    assert out["gemini"] == {"n": 1, "correct": 1, "accuracy": 1.0, "p50_s": out["gemini"]["p50_s"], "errors": 2,
+                             "stopped": "429"}
+    assert [r["error"] for r in rows if r["model"] == "gemini"][2].startswith("not run")
     assert out["ft"]["correct"] == 3
+
+
+def invalid_category():
+    try:
+        Triage(category="nope", confidence=1)
+    except ValidationError as e:
+        return e
+
+
+@pytest.mark.parametrize("exc", [invalid_category(), OutputParserException("not json"),
+                                 json.JSONDecodeError("bad", "{", 0)])
+def test_bad_output_is_a_miss(exc):
+    rows = []
+    out = compare({"ft": Llm(exc)}, [alert(1)], on_row=rows.append)
+    assert (out["ft"]["n"], out["ft"]["correct"], out["ft"]["errors"]) == (1, 0, 0)
+    assert (rows[0]["predicted"], rows[0]["correct"], rows[0]["error"]) == ("unknown", False, None)
+
+
+@pytest.mark.parametrize("exc", [ConnectionError("refused"), TimeoutError("60s"), RuntimeError("429 quota"),
+                                 RuntimeError("503 unavailable")])
+def test_provider_failure_is_an_error(exc):
+    out = compare({"ft": Llm(exc)}, [alert(1)])
+    assert (out["ft"]["n"], out["ft"]["errors"]) == (0, 1)
 
 
 def stats(correct, errors=0, n=30):
@@ -69,14 +97,21 @@ def test_render_has_ship_line():
     assert ship + "inconclusive (provider errors)" in render({"ft": stats(27), "big": stats(5, errors=25, n=5)})
     assert ship + "inconclusive (provider errors)" in render({"ft": stats(29, errors=1, n=29), "big": stats(28)})
     assert "inconclusive" in render({"ft": stats(27)})
-    assert "| big | 0 | 0 | - | - | 30 |" in render({"big": stats(0, errors=30, n=0)})
+    assert "| big | 0/30 | 0 | - | - | 30 |" in render({"big": stats(0, errors=30, n=0)})
+
+
+def test_gemini_failure_only_marks_its_row():
+    gemini = {**stats(15, errors=12, n=18), "stopped": "429"}
+    md = render({"ft": stats(27), "big": stats(28), "gemini": gemini})
+    assert "Ship fine-tuned as default: yes" in md
+    assert "| gemini | n=18/30, stopped: 429 |" in md
 
 
 def test_cost_column():
-    md = render({"ft": stats(27), "base": stats(20), "big": stats(28)})
+    md = render({"ft": stats(27), "base": stats(20), "big": stats(28), "gemini": stats(28)})
     lines = {l.split("|")[1].strip(): l for l in md.splitlines() if l.startswith("|")}
-    assert "$0 (local CPU)" in lines["ft"] and "$0 (local CPU)" in lines["base"]
-    assert "n/a (Gemini free tier, $0 billed)" in lines["big"]
+    assert all("$0 (local CPU)" in lines[m] for m in ("ft", "base", "big"))
+    assert "n/a (Gemini free tier, $0 billed)" in lines["gemini"]
 
 
 def test_load_alerts_skips_null_alerts(tmp_path):
