@@ -1,0 +1,124 @@
+"""Compare triage models on the held-out eval alerts (spec §8.4) and decide whether the fine-tuned one ships.
+Usage: python -m eval.triage_compare --models ft=ollama:...,base=ollama:...,big=google_genai:..."""
+import argparse
+import json
+import platform
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from copilot.llm import triage
+from copilot.main import make_llm
+from copilot.models import Alert
+from eval.live import ROOT, Clock, _iso
+
+
+class _Recorder:
+    """triage() swallows exceptions; keep them so a provider failure isn't scored as a model miss."""
+
+    def __init__(self, llm):
+        self.llm, self.error, self.schema = llm, None, None
+
+    def with_structured_output(self, schema):
+        self.schema = schema
+        return self
+
+    def invoke(self, msgs):
+        try:
+            return self.llm.with_structured_output(self.schema).invoke(msgs)
+        except Exception as e:
+            self.error = e
+            raise
+
+
+def load_alerts(rec_dir: Path = ROOT / "eval" / "recordings") -> list[tuple[dict, str]]:
+    recs = (json.loads(f.read_text(encoding="utf-8")) for f in sorted(rec_dir.glob("*.json")))
+    return [(r["alert"], r["fault"]) for r in recs if r["alert"]]
+
+
+def compare(models: dict[str, Any], alerts: list[tuple[dict, str]], clock=time.perf_counter, on_row=None) -> dict:
+    out = {}
+    for label, llm in models.items():
+        rows, quota = [], False
+        for alert, fault in alerts:
+            row = {"model": label, "fault": fault, "predicted": None, "correct": None, "latency_s": None,
+                   "error": "not run: quota hit (429)"}
+            if not quota:
+                rec = _Recorder(llm)
+                start = clock()
+                t = triage(Alert(**alert), rec)
+                row["latency_s"] = clock() - start
+                if e := rec.error:
+                    row["error"] = f"{type(e).__name__}: {str(e)[:200]}"
+                    if "429" in str(e):  # as eval/live.py: stop, don't burn through the quota
+                        quota = True
+                        print(f"{label}: LLM quota hit ({str(e)[:200]}); skipping its remaining alerts", file=sys.stderr)
+                else:
+                    row.update(predicted=t.category, correct=t.category == fault, error=None)
+            rows.append(row)
+            if on_row:
+                on_row(row)
+        scored = [r for r in rows if not r["error"]]
+        correct = sum(r["correct"] for r in scored)
+        out[label] = {"n": len(scored), "correct": correct, "accuracy": correct / len(scored) if scored else None,
+                      "p50_s": statistics.median(r["latency_s"] for r in scored) if scored else None,
+                      "errors": len(rows) - len(scored)}
+    return out
+
+
+def render(rows: dict) -> str:
+    lines = ["| model | n | correct | accuracy | p50 latency (s) | errors | cost |",
+             "|---|---|---|---|---|---|---|"]
+    for label, s in rows.items():
+        acc = "-" if s["accuracy"] is None else f"{s['accuracy']:.1%}"
+        p50 = "-" if s["p50_s"] is None else f"{s['p50_s']:.2f}"
+        cost = "n/a (Gemini free tier, $0 billed)" if label == "big" else "$0 (local CPU)"
+        lines.append(f"| {label} | {s['n']} | {s['correct']} | {acc} | {p50} | {s['errors']} | {cost} |")
+    ft, big = rows.get("ft"), rows.get("big")
+    if not (ft and big):
+        verdict = "inconclusive (needs both ft and big)"
+    elif ft["errors"] or big["errors"]:
+        verdict = "inconclusive (provider errors)"
+    else:
+        verdict = "yes" if ft["correct"] >= big["correct"] - 1 else "no"
+    return "\n".join([*lines, "", f"Ship fine-tuned as default: {verdict}", ""])
+
+
+def _ollama_version() -> str:
+    try:
+        return subprocess.run(["ollama", "--version"], check=False, capture_output=True, text=True, timeout=30).stdout.strip() or "?"
+    except (OSError, subprocess.TimeoutExpired):
+        return "?"
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("--models", required=True, help="label=model,... (labels ft and big decide the ship line)")
+    specs = dict(m.split("=", 1) for m in p.parse_args(argv).models.split(","))
+    models = {label: make_llm(m) for label, m in specs.items()}  # fail on a bad spec before any call
+    alerts = load_alerts()
+    date = _iso(Clock.now())[:10]
+    out = ROOT / "eval" / "triage" / date
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / "results.jsonl").open("w", encoding="utf-8") as f:
+        def write(row):
+            f.write(json.dumps(row) + "\n")
+            f.flush()
+
+        stats = compare(models, alerts, on_row=write)
+    header = [f"# Triage comparison ({date})", "",
+              f"- Host CPU: {platform.processor() or platform.machine()}",
+              f"- Ollama: {_ollama_version()}",
+              *(f"- {label}: `{m}`" for label, m in specs.items()),
+              f"- Alerts: {len(alerts)} held-out recordings", "", ""]
+    md = "\n".join(header) + render(stats)
+    (ROOT / "eval" / "TRIAGE.md").write_text(md, encoding="utf-8")
+    print(md)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
