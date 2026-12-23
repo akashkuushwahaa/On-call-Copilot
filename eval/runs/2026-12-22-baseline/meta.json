@@ -1,0 +1,1 @@
+{"env": "k3d", "model": "google_genai:gemini-3.5-flash-lite", "date": "2026-12-22", "runs": 3}

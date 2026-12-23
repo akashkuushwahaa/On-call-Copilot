@@ -1,0 +1,66 @@
+{
+  "n": 30,
+  "failures": 8,
+  "category_accuracy": 0.6333333333333333,
+  "evidence_precision": 0.7878787878787878,
+  "no_quote_incidents": 0,
+  "action_accuracy": 0.4,
+  "fix_resolution_rate": 1.0,
+  "ttd_p50_s": 15.255913972854614,
+  "ttd_p95_s": 24.35077476501465,
+  "e2e_p50_s": 127.80434775352478,
+  "e2e_p95_s": 371.4873833656311,
+  "cost_per_incident_usd": null,
+  "per_fault": {
+    "oom": {
+      "category_ok": 3,
+      "action_ok": 0,
+      "n": 3
+    },
+    "bad_deploy_crash": {
+      "category_ok": 3,
+      "action_ok": 1,
+      "n": 3
+    },
+    "bad_image": {
+      "category_ok": 1,
+      "action_ok": 1,
+      "n": 3
+    },
+    "bad_deploy_errors": {
+      "category_ok": 2,
+      "action_ok": 2,
+      "n": 3
+    },
+    "bad_probe": {
+      "category_ok": 3,
+      "action_ok": 3,
+      "n": 3
+    },
+    "dependency_down": {
+      "category_ok": 0,
+      "action_ok": 0,
+      "n": 3
+    },
+    "cpu_saturation": {
+      "category_ok": 2,
+      "action_ok": 0,
+      "n": 3
+    },
+    "resource_exhaustion": {
+      "category_ok": 2,
+      "action_ok": 0,
+      "n": 3
+    },
+    "slow_dependency": {
+      "category_ok": 3,
+      "action_ok": 3,
+      "n": 3
+    },
+    "disk_pressure": {
+      "category_ok": 0,
+      "action_ok": 2,
+      "n": 3
+    }
+  }
+}

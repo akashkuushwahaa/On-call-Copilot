@@ -1,0 +1,1 @@
+{"fault": "dependency_down", "run": 3, "injected_at": 1797946289.6889312, "extras": ["no incident for the expected alert within 600s"], "status": "failed", "alert": null, "diagnosis": null, "triage": null, "evidence": null, "diagnosis_raw": null, "diagnosed_at": null, "error": "", "incident_id": null, "outcome": "failed", "cost_usd": null}

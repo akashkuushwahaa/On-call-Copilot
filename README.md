@@ -4,6 +4,20 @@ An in-cluster incident copilot for k3s/Kubernetes. Alertmanager fires a webhook;
 read-only evidence from the cluster (pod status, events, logs, rollout history), asks Gemini for a diagnosis
 that must quote that evidence verbatim, checks the quotes, and posts the result to Discord.
 
+## Eval results
+
+Live run of 2026-12-23: k3d demo app, `gemini-3.5-flash-lite`, 10 faults × 3 runs.
+Details, baseline comparison, misses and limits: [eval/REPORT.md](eval/REPORT.md).
+
+| category accuracy | action accuracy | evidence precision | executed fixes resolved | time to diagnosis p50 |
+|---|---|---|---|---|
+| 93 % | 80 % | 100 % | 18/18 | 16.7 s |
+
+```bash
+uv run python -m eval.live --runs 3   # needs the k3d stack up; takes hours
+uv run python -m eval.replay          # needs only GOOGLE_API_KEY; the CI gate
+```
+
 ## Quickstart (local k3d)
 
 ### Prerequisites
