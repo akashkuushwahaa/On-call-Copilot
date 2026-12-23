@@ -1,0 +1,51 @@
+# Triage fine-tune
+
+QLoRA on a small Qwen3 so it classifies an alert into a fault category from the alert alone,
+exported as GGUF Q4_K_M for Ollama. Training runs in WSL on the GPU; weights are never committed.
+
+## WSL setup
+
+`nvidia-smi` must work inside WSL (it uses the Windows NVIDIA driver; driver 580+ for CUDA 13).
+Run from the repo root (`/mnt/d/...`):
+
+```bash
+sudo apt update && sudo apt install -y build-essential cmake git curl libcurl4-openssl-dev  # llama.cpp, for GGUF
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv venv -p 3.12 ~/ft
+. ~/ft/bin/activate
+uv pip install -r finetune/requirements.txt
+```
+
+## Train
+
+Stop the k3d cluster first to free RAM (`k3d cluster stop <name>`, on Windows).
+The data comes from `uv run python -m finetune.dataset` (`finetune/data/{train,val}.jsonl`).
+
+```bash
+python finetune/train.py --base unsloth/Qwen3-0.6B --name qwen3-0.6b
+python finetune/train.py --base unsloth/Qwen3-1.7B --name qwen3-1.7b   # reference
+```
+
+Options: `--epochs 3 --lr 2e-4 --r 16 --max-seq 1024 --batch 8`. The base loads in 4-bit.
+On a 6 GB card, 0.6B should need about 2-3 GB and 1.7B about 3-5 GB (estimates, not yet measured).
+If 1.7B runs out of memory, use `--batch 4`.
+
+The loss covers the assistant completion only: examples are passed to trl's `SFTTrainer` as
+`prompt`/`completion` pairs with `completion_only_loss=True`. Thinking is off, and the empty
+`<think></think>` block Qwen3 adds is removed from training, evaluation and the Ollama template alike.
+
+Output in `finetune/outputs/<name>/`:
+
+- `val_metrics.json`: `{"val_accuracy": ..., "n": ...}`, greedy decoding on `val.jsonl`
+- `gguf/<name>.Q4_K_M.gguf` and `gguf/Modelfile`
+- `merged*/`: intermediate weights, safe to delete
+
+## Load into Ollama (Windows)
+
+The repo is on the Windows drive, so there is nothing to copy. (If you trained in a clone inside
+WSL, copy the `gguf` folder to the Windows repo first.) From the repo root:
+
+```powershell
+ollama create oncall-triage:0.6b -f finetune/outputs/qwen3-0.6b/gguf/Modelfile
+ollama create oncall-triage:1.7b -f finetune/outputs/qwen3-1.7b/gguf/Modelfile
+```

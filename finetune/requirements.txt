@@ -1,0 +1,15 @@
+# WSL/Linux x86_64, Python 3.12, NVIDIA GPU. Not part of the project venv.
+# torch from PyPI is the CUDA 13.0 build on Linux; no extra index needed.
+unsloth==2026.12.15
+unsloth_zoo==2026.12.12
+torch==2.14.1
+torchvision==0.29.2
+torchao==0.18.0
+transformers==5.18.0
+trl==1.20.0
+datasets==4.8.5
+peft==0.22.0
+accelerate==1.16.0
+bitsandbytes==0.51.0
+# PyPI ships xformers (an Unsloth dependency) as source only, which would compile for an hour
+xformers @ https://download.pytorch.org/whl/cu130/xformers-0.0.35-py39-none-manylinux_2_28_x86_64.whl
