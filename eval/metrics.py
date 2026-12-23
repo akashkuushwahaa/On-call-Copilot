@@ -65,6 +65,8 @@ def score(records: list[dict]) -> dict:
         "failures": sum(_failed(r) for r in records),
         "provider_failures": sum(
             any(s in (r.get("error") or "") for s in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED")) for r in records),
+        # triage() swallows provider errors, so they show up here and not in provider_failures
+        "triage_fallbacks": sum(r.get("triage") == {"category": "unknown", "confidence": 0.0} for r in records),
         "category_accuracy": sum(c for c, _ in oks) / n if n else None,
         "evidence_precision": sum(h for h, _ in hits) / quotes if quotes else None,
         "no_quote_incidents": sum(not _failed(r) and t == 0 for r, (_, t) in zip(records, hits)),

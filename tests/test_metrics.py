@@ -77,3 +77,10 @@ def test_provider_failures_are_counted_and_still_wrong():
     m = score(rs)
     assert m["provider_failures"] == 4 and m["n"] == 6 and m["category_accuracy"] == 1 / 6
     assert "| provider_failures | 4 |" in render_report(m, rs, {})
+
+
+def test_triage_fallbacks_are_counted():
+    rs = [rec(triage={"category": "unknown", "confidence": 0.0}), rec(triage={"category": "unknown", "confidence": 0.4}), rec()]
+    m = score(rs)
+    assert m["triage_fallbacks"] == 1
+    assert "| triage_fallbacks | 1 |" in render_report(m, rs, {})

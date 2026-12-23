@@ -11,10 +11,11 @@ export MSYS_NO_PATHCONV=1  # Git Bash would rewrite the in-pod paths
 DIR=/root/.ollama/import  # on the PVC
 $KUBECTL rollout status deploy/oncall-copilot-ollama -n copilot --timeout=5m
 pod=$($KUBECTL get pod -n copilot -l app=oncall-copilot-ollama --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+# Also on failure, so GGUFs don't pile up on the PVC. ollama keeps its own copy of the weights.
+trap '$KUBECTL exec -n copilot "$pod" -- rm -rf "$DIR" || true' EXIT
 $KUBECTL exec -n copilot "$pod" -- mkdir -p "$DIR"
 # kubectl cp reads "D:..." as a pod name, so copy by file name from the file's own folder.
 # The GGUF keeps its name: the Modelfile's FROM points at it.
 (cd "$(dirname "$1")" && $KUBECTL cp "./$(basename "$1")" "copilot/$pod:$DIR/$(basename "$1")")
 (cd "$(dirname "$2")" && $KUBECTL cp "./$(basename "$2")" "copilot/$pod:$DIR/Modelfile")
 $KUBECTL exec -n copilot "$pod" -- ollama create "$MODEL" -f "$DIR/Modelfile"
-$KUBECTL exec -n copilot "$pod" -- rm -rf "$DIR"  # ollama keeps its own copy of the weights
