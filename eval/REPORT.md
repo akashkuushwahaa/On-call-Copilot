@@ -81,7 +81,7 @@ On the 22 completed baseline runs category was 19/22 (86 %); most of the categor
 - **C. Lost incidents.** An Alertmanager refire inside `group_interval` (5m) with `send_resolved: false` was
   suppressed. `group_interval` is now 1m and the harness waits 75 s after the alerts go quiet.
 - **D. Reliability gap.** 6 of 30 baseline runs failed on Gemini 503 overload. The LLM client now makes up to
-  6 attempts with a 60 s timeout.
+  5 attempts with a 60 s timeout.
 
 ## Remaining misses
 

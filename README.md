@@ -367,5 +367,5 @@ Accuracy is measured in [eval/REPORT.md](eval/REPORT.md); no prompt was tuned ag
 - **The exec'd approve CLI builds the full runtime** in the copilot container, which is why its memory limit is 768Mi.
 - **The click from a non-role account was verified by unit tests only** (no second account to try it live).
 - **Alert-only quotes can ground `restart`/`scale_up`; rollback needs cluster evidence.** Human approval still gates all three.
-- **During a Gemini outage the single worker can stall about 12 min per incident** (5 retries × 60 s timeout × 2 calls);
+- **During a Gemini outage the single worker can stall about 10 min per incident** (5 attempts × 60 s timeout × 2 calls);
   approval expiry runs in the same loop.
