@@ -5,6 +5,7 @@ from langchain_core.exceptions import OutputParserException
 from pydantic import ValidationError
 
 from copilot.models import Triage
+from eval import triage_compare
 from eval.triage_compare import compare, load_alerts, render
 
 
@@ -46,7 +47,7 @@ def test_compare_scores_and_latency():
     assert (out["wrong"]["correct"], out["wrong"]["n"], out["wrong"]["errors"]) == (1, 3, 0)  # None -> unknown -> wrong
     assert (out["raises"]["n"], out["raises"]["correct"], out["raises"]["accuracy"], out["raises"]["errors"]) == (2, 1, 0.5, 1)
     bad = [r for r in rows if r["error"]]
-    assert bad == [{"model": "raises", "fault": "oom", "predicted": None, "correct": None, "latency_s": 2,
+    assert bad == [{"model": "raises", "alert": None, "fault": "oom", "predicted": None, "correct": None, "latency_s": 2,
                     "error": "RuntimeError: " + ("boom " + "x" * 300)[:200]}]
     assert len(rows) == 9
 
@@ -100,22 +101,60 @@ def test_render_has_ship_line():
     assert "| big | 0/30 | 0 | - | - | 30 |" in render({"big": stats(0, errors=30, n=0)})
 
 
-def test_gemini_failure_only_marks_its_row():
-    gemini = {**stats(15, errors=12, n=18), "stopped": "429"}
-    md = render({"ft": stats(27), "big": stats(28), "gemini": gemini})
+@pytest.mark.parametrize("label", ["ft1.7", "base"])
+def test_context_failure_only_marks_its_row(label):
+    context = {**stats(15, errors=12, n=18), "stopped": "429"}
+    md = render({"ft": stats(27), "big": stats(28), label: context})
     assert "Ship fine-tuned as default: yes" in md
-    assert "| gemini | n=18/30, stopped: 429 |" in md
+    assert f"| {label} | n=18/30, stopped: 429 |" in md
+
+
+def test_partial_big_is_inconclusive():
+    out = compare({"ft": Llm("oom", "oom", "oom"), "big": Llm("oom", RuntimeError("429"))}, ALERTS)
+    md = render(out)
+    assert "inconclusive (provider errors)" in md
+    assert "| big | n=1/3, stopped: 429 |" in md
 
 
 def test_cost_column():
-    md = render({"ft": stats(27), "base": stats(20), "big": stats(28), "gemini": stats(28)})
+    md = render({"ft": stats(27), "base": stats(20), "big": stats(28), "ft1.7": stats(28)})
     lines = {l.split("|")[1].strip(): l for l in md.splitlines() if l.startswith("|")}
-    assert all("$0 (local CPU)" in lines[m] for m in ("ft", "base", "big"))
-    assert "n/a (Gemini free tier, $0 billed)" in lines["gemini"]
+    assert all("$0 (local CPU)" in lines[m] for m in ("ft", "base", "ft1.7"))
+    assert "n/a (Gemini free tier, $0 billed)" in lines["big"]
 
 
 def test_load_alerts_skips_null_alerts(tmp_path):
     a, fault = alert(1)
     (tmp_path / "a.json").write_text(json.dumps({"fault": fault, "alert": a}))
     (tmp_path / "b.json").write_text(json.dumps({"fault": "oom", "alert": None}))
-    assert load_alerts(tmp_path) == [(a, "oom")]
+    assert load_alerts(tmp_path) == [({**a, "file": "a.json"}, "oom")]
+
+
+def test_resume_reuses_good_rows_and_retries_errored(tmp_path, monkeypatch, capsys):
+    alerts = [({**a, "file": f"{i}.json"}, fault) for i, (a, fault) in enumerate(ALERTS)]
+    llms = {}
+    monkeypatch.setattr(triage_compare, "ROOT", tmp_path)
+    monkeypatch.setattr(triage_compare, "load_alerts", lambda: alerts)
+    monkeypatch.setattr(triage_compare, "make_llm", lambda spec: llms[spec])
+    monkeypatch.setattr(triage_compare, "_ollama_version", lambda: "test")
+    out = tmp_path / "eval" / "run"
+    argv = ["--models", "ft=a,big=b", "--out", str(out)]
+
+    llms.update(a=Llm("oom", "bad_image", "bad_image"), b=Llm("oom", RuntimeError("429")))
+    triage_compare.main(argv)
+    assert "inconclusive (provider errors)" in (tmp_path / "eval" / "TRIAGE.md").read_text()
+    assert str(out) in capsys.readouterr().err  # tells the user how to resume
+
+    llms.update(a=Llm(), b=Llm("oom", "oom"))  # an extra call would pop from an empty list and be an error
+    triage_compare.main(argv)
+    assert llms["b"].answers == []
+    md = (tmp_path / "eval" / "TRIAGE.md").read_text()
+    assert "Ship fine-tuned as default: no" in md  # ft 1/3 (reused), big 3/3
+    rows = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
+    assert len(rows) == 6 and not any(r["error"] for r in rows)
+
+    llms.update(a=Llm("oom", "oom", "oom"), b=Llm())  # same label, other model: not reused
+    llms["c"] = llms.pop("a")
+    triage_compare.main(["--models", "ft=c,big=b", "--out", str(out)])
+    assert llms["c"].answers == []
+    assert "Ship fine-tuned as default: yes" in (tmp_path / "eval" / "TRIAGE.md").read_text()

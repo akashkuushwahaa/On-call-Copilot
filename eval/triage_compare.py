@@ -1,7 +1,8 @@
 """Compare triage models on the held-out eval alerts (spec §8.4) and decide whether the fine-tuned one ships.
-Usage: python -m eval.triage_compare --models ft=ollama:oncall-triage:0.6b,big=ollama:oncall-triage:1.7b,\
-base=ollama:qwen3:0.6b,gemini=google_genai:gemini-3.5-flash-lite
-ft and big decide the ship line; other labels are context rows."""
+Usage: python -m eval.triage_compare --models ft=ollama:oncall-triage:0.6b,big=google_genai:gemini-3.5-flash-lite,\\
+base=ollama:qwen3:0.6b,ft1.7=ollama:oncall-triage:1.7b [--out DIR]
+ft and big decide the ship line; other labels are context rows. Re-run with the same --out to resume: rows
+already answered are reused, errored and not-run ones retried."""
 import argparse
 import json
 import platform
@@ -43,16 +44,21 @@ class _Recorder:
 
 
 def load_alerts(rec_dir: Path = ROOT / "eval" / "recordings") -> list[tuple[dict, str]]:
-    recs = (json.loads(f.read_text(encoding="utf-8")) for f in sorted(rec_dir.glob("*.json")))
-    return [(r["alert"], r["fault"]) for r in recs if r["alert"]]
+    recs = ((f.name, json.loads(f.read_text(encoding="utf-8"))) for f in sorted(rec_dir.glob("*.json")))
+    return [({**r["alert"], "file": name}, r["fault"]) for name, r in recs if r["alert"]]
 
 
-def compare(models: dict[str, Any], alerts: list[tuple[dict, str]], clock=time.perf_counter, on_row=None) -> dict:
+def compare(models: dict[str, Any], alerts: list[tuple[dict, str]], clock=time.perf_counter, on_row=None,
+            done: dict | None = None) -> dict:
+    """done maps (label, alert file) to an earlier error-free row, reused without a call."""
     out = {}
     for label, llm in models.items():
         rows, quota = [], False
         for alert, fault in alerts:
-            row = {"model": label, "fault": fault, "predicted": None, "correct": None, "latency_s": None,
+            if old := (done or {}).get((label, alert.get("file"))):
+                rows.append(old)
+                continue
+            row = {"model": label, "alert": alert.get("file"), "fault": fault, "predicted": None, "correct": None, "latency_s": None,
                    "error": "not run: quota hit (429)"}
             if not quota:
                 rec = _Recorder(llm)
@@ -86,7 +92,7 @@ def render(rows: dict) -> str:
         n = f"{s['n']}/{s['n'] + s['errors']}" if s["errors"] else str(s["n"])
         if s.get("stopped"):
             n = f"n={n}, stopped: {s['stopped']}"
-        cost = "n/a (Gemini free tier, $0 billed)" if label == "gemini" else "$0 (local CPU)"
+        cost = "n/a (Gemini free tier, $0 billed)" if label == "big" else "$0 (local CPU)"
         lines.append(f"| {label} | {n} | {s['correct']} | {acc} | {p50} | {s['errors']} | {cost} |")
     ft, big = rows.get("ft"), rows.get("big")
     if not (ft and big):
@@ -107,19 +113,30 @@ def _ollama_version() -> str:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--models", required=True, help="label=model,...: ft (0.6b) vs big (1.7b) decides shipping; gemini and base are context")
-    specs = dict(m.split("=", 1) for m in p.parse_args(argv).models.split(","))
+    p.add_argument("--models", required=True, help="label=model,...: ft vs big (Gemini) decides shipping; other labels are context")
+    p.add_argument("--out", help="results dir (default eval/triage/<date>); reuse it to resume")
+    args = p.parse_args(argv)
+    specs = dict(m.split("=", 1) for m in args.models.split(","))
     models = {label: make_llm(m) for label, m in specs.items()}  # fail on a bad spec before any call
     alerts = load_alerts()
     date = _iso(Clock.now())[:10]
-    out = ROOT / "eval" / "triage" / date
+    out = Path(args.out) if args.out else ROOT / "eval" / "triage" / date
     out.mkdir(parents=True, exist_ok=True)
-    with (out / "results.jsonl").open("w", encoding="utf-8") as f:
-        def write(row):
-            f.write(json.dumps(row) + "\n")
-            f.flush()
+    path = out / "results.jsonl"
+    old = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    saved = {(r["model"], r["alert"]): r for r in old}
+    # a label now pointing at another model starts over
+    done = {k: r for k, r in saved.items() if not r["error"] and r["spec"] == specs.get(r["model"])}
 
-        stats = compare(models, alerts, on_row=write)
+    def write(row):  # one row per (label, alert); replaced atomically so a crash loses no paid-for call
+        saved[row["model"], row["alert"]] = {**row, "spec": specs[row["model"]]}
+        tmp = out / "results.jsonl.tmp"
+        tmp.write_text("".join(json.dumps(r) + "\n" for r in saved.values()), encoding="utf-8")
+        tmp.replace(path)
+
+    stats = compare(models, alerts, on_row=write, done=done)
+    if any(s["errors"] for s in stats.values()):
+        print(f"some rows are unfinished; retry them with --out {out}", file=sys.stderr)
     header = [f"# Triage comparison ({date})", "",
               f"- Host CPU: {platform.processor() or platform.machine()}",
               f"- Ollama: {_ollama_version()}",
