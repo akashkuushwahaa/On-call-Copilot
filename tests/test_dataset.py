@@ -17,19 +17,19 @@ def alert(pod="orders-5974c588f8-abcde", fp="aaaa", at="2026-01-01T00:00:00Z", d
         "alertname": "DemoHighLatency",
         "namespace": "demo",
         "pod": pod,
-        "labels": {"alertname": "DemoHighLatency", "pod": pod, "instance": "10.42.0.197:8080"},
+        "labels": {"alertname": "DemoHighLatency", "pod": pod or "", "instance": "10.42.0.197:8080"},
         "annotations": {"description": desc, "summary": f"Pod demo/{pod} is slow"},
         "starts_at": at,
     }
 
 
-def sources(tmp_path, extra=()):
-    """Harvest dir with 10 real alerts per fault, baseline dir with one null and one `extra` per item."""
+def sources(tmp_path, extra=(), families=10):
+    """Harvest dir with `families` real alerts per fault, baseline dir with one null and one `extra` per item."""
     harvest, baseline = tmp_path / "real", tmp_path / "baseline"
     harvest.mkdir()
     baseline.mkdir()
     for n, fault in enumerate(FAULTS):
-        alerts = [alert(f"svc{n}-5974c588f8-pod{i:02}", f"fp{n}-{i}", f"2026-01-{n + 1:02}T00:{i:02}:00Z") for i in range(10)]
+        alerts = [alert(f"svc{n}-5974c588f8-pod{i:02}", f"fp{n}-{i}", f"2026-01-{n + 1:02}T00:{i:02}:00Z") for i in range(families)]
         (harvest / f"{fault}-h1.json").write_text(json.dumps({"fault": fault, "round": 1, "alerts": alerts}))
     (baseline / "null.json").write_text(json.dumps({"fault": "oom", "alert": None}))
     for i, a in enumerate(extra):
@@ -86,6 +86,9 @@ def test_augment_jitters_numbers_only_in_annotations():
     # HTTP status codes name the signal, and integer flags must stay integers
     b = augment(alert(desc="502 ratio is 1"), random.Random(3))
     assert b["annotations"]["description"] == "502 ratio is 1"
+    for seed in range(20):
+        b = augment(alert(desc="returns many 500s and 404s, 503 ratio"), random.Random(seed))
+        assert b["annotations"]["description"] == "returns many 500s and 404s, 503 ratio"
 
 
 def test_build_is_balanced_and_deterministic(tmp_path):
@@ -98,6 +101,32 @@ def test_build_is_balanced_and_deterministic(tmp_path):
     assert not {parsed(e)["starts_at"] for e in train} & {parsed(e)["starts_at"] for e in val}
     assert {fault_of(e) for e in val} == set(FAULTS)
     assert (train, val) == build(**src)
+
+
+@pytest.mark.parametrize("families", [2, 3, 4, 10])
+def test_split_is_sized_by_examples(tmp_path, families):
+    train, val = build(**sources(tmp_path, families=families))
+    for fault in FAULTS:
+        assert (sum(fault_of(e) == fault for e in train), sum(fault_of(e) == fault for e in val)) == (54, 6)
+    assert not {parsed(e)["starts_at"] for e in train} & {parsed(e)["starts_at"] for e in val}
+
+
+def test_single_family_stays_in_train(tmp_path):
+    train, val = build(**sources(tmp_path, families=1))
+    assert (len(train), len(val)) == (600, 0)
+
+
+@pytest.mark.parametrize("pod", ["db-0", None])
+def test_output_that_reads_like_an_eval_alert_raises(tmp_path, pod):
+    # augmentation cannot rename these pods, so only fingerprint and starts_at would differ
+    held = alert(pod, "held", "2026-02-01T00:00:00Z", desc="Last termination reason is OOMKilled (value 1)")
+    eval_dir = tmp_path / "eval"
+    eval_dir.mkdir()
+    (eval_dir / "a.json").write_text(json.dumps({"fault": "oom", "alert": held}))
+    planted = dict(held, fingerprint="other", starts_at="2026-03-01T00:00:00Z")
+    src = sources(tmp_path, extra=[planted]) | {"eval_dir": eval_dir}
+    with pytest.raises(ValueError, match="leak"):
+        build(**src)
 
 
 def test_build_needs_every_fault(tmp_path):

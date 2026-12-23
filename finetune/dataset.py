@@ -17,8 +17,8 @@ OUT_DIR = ROOT / "finetune" / "data"
 
 FAULTS = tuple(c for c in get_args(Category) if c != "unknown")
 K8S_CHARS = "bcdfghjklmnpqrstvwxz2456789"  # alphabet of generated pod-name suffixes
-# A measured value: not part of a name (pod, p90) and not an HTTP status code ("502 ratio").
-NUMBER = re.compile(r"(?<![\w.-])\d+(?:\.\d+)?(?!\.?\d| ratio|-)")
+# A measured value: not part of a name (pod, p90) and not an HTTP status code ("500s", "502 ratio").
+NUMBER = re.compile(r"(?<![\w.-])(?![45]\d\d(?:s\b| ratio))\d+(?:\.\d+)?(?!\.?\d|-)")
 
 
 def to_chat(alert: dict, fault: str | None) -> dict:
@@ -71,6 +71,11 @@ def _firings(alert: dict) -> set:
     return {("pod", alert["pod"], alert["starts_at"]), ("fp", alert["fingerprint"], alert["starts_at"])}
 
 
+def _content(user_message: str) -> dict:
+    """What the model reads, minus the fields that differ between any two firings."""
+    return {k: v for k, v in json.loads(user_message).items() if k not in ("fingerprint", "starts_at")}
+
+
 def build(
     per_fault: int = 60,
     val_frac: float = 0.1,
@@ -79,7 +84,8 @@ def build(
     baseline_dir: Path = BASELINE_DIR,
     eval_dir: Path = EVAL_DIR,
 ) -> tuple[list, list]:
-    held_out = set().union(*(_firings(a) for _, a in _load(eval_dir)))
+    eval_alerts = [a for _, a in _load(eval_dir)]
+    held_out = set().union(*map(_firings, eval_alerts))
     if not held_out:
         raise ValueError(f"no eval alerts in {eval_dir}, cannot check for leaks")
     real = {fault: [] for fault in FAULTS}
@@ -94,11 +100,16 @@ def build(
     train, val = [], []
     for fault, alerts in real.items():
         rng.shuffle(alerts)
-        # whole families go to val; a fault with a single real alert stays in train
+        # val gets whole families; a fault with a single real alert stays in train
         n_val = min(len(alerts) - 1, max(1, round(val_frac * len(alerts))))
-        for i in range(per_fault):
-            family = i % len(alerts)
-            (val if family < n_val else train).append(to_chat(augment(alerts[family], rng), fault))
+        for split, families, count in (
+            (val, alerts[:n_val], round(val_frac * per_fault) if n_val else 0),
+            (train, alerts[n_val:], per_fault - (round(val_frac * per_fault) if n_val else 0)),
+        ):
+            split += [to_chat(augment(families[i % len(families)], rng), fault) for i in range(count)]
+    held_text = [_content(Alert(**a).model_dump_json()) for a in eval_alerts]
+    if any(_content(e["messages"][1]["content"]) in held_text for e in train + val):
+        raise ValueError("leak: a generated example reads the same as a held-out eval alert")
     return train, val
 
 
