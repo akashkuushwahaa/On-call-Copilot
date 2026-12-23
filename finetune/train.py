@@ -49,6 +49,22 @@ def load(name: str) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
+def clear_ggufs(out: Path) -> None:
+    """Drop earlier exports, so only the GGUF of this run can be picked up."""
+    for path in out.rglob("*Q4_K_M.gguf"):
+        path.unlink()
+
+
+def place_gguf(out: Path) -> Path:
+    """Move the one exported GGUF to out/gguf/. Unsloth picks the folder and the file name."""
+    found = list(out.rglob("*Q4_K_M.gguf"))
+    if len(found) != 1:
+        raise SystemExit(f"expected one Q4_K_M GGUF under {out}, found {len(found)}: {found}")
+    gguf = out / "gguf" / f"{out.name}.Q4_K_M.gguf"
+    gguf.parent.mkdir(exist_ok=True)
+    return found[0].replace(gguf)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True, help="e.g. unsloth/Qwen3-0.6B")
@@ -107,14 +123,9 @@ def main() -> None:
     (out / "val_metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
     print(metrics)
 
+    clear_ggufs(out)
     model.save_pretrained_gguf(str(out / "merged"), tokenizer, quantization_method="q4_k_m")
-    # Unsloth picks the folder (a sibling of the one passed, in recent versions) and the file name
-    exported = next(out.rglob("*Q4_K_M.gguf"), None)
-    if exported is None:
-        raise SystemExit(f"no Q4_K_M GGUF was written under {out}")
-    gguf = out / "gguf" / f"{args.name}.Q4_K_M.gguf"
-    gguf.parent.mkdir(exist_ok=True)
-    exported.replace(gguf)
+    gguf = place_gguf(out)
     (gguf.parent / "Modelfile").write_text(MODELFILE.format(gguf=gguf.name), encoding="utf-8", newline="\n")
     print(f"export: {gguf}")
 

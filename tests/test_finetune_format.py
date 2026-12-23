@@ -1,4 +1,6 @@
-from finetune.train import render
+import pytest
+
+from finetune.train import clear_ggufs, place_gguf, render
 
 
 class Tokenizer:
@@ -25,3 +27,20 @@ def test_render_disables_thinking():
     assert "<think>" not in full + prompt
     # training and decoding share the prompt, so the completion is exactly what follows it
     assert full == prompt + "a<|im_end|>\n"
+
+
+def test_export_never_reuses_a_stale_gguf(tmp_path):
+    out = tmp_path / "qwen3"
+    for path in (out / "gguf" / "old.Q4_K_M.gguf", out / "x_gguf" / "new.Q4_K_M.gguf"):
+        path.parent.mkdir(parents=True)
+    (out / "gguf" / "old.Q4_K_M.gguf").write_text("old")
+    clear_ggufs(out)
+    with pytest.raises(SystemExit):  # the export wrote nothing
+        place_gguf(out)
+    (out / "x_gguf" / "new.Q4_K_M.gguf").write_text("new")
+    placed = place_gguf(out)
+    assert list(out.rglob("*.gguf")) == [placed] == [out / "gguf" / "qwen3.Q4_K_M.gguf"]
+    assert placed.read_text() == "new"
+    (out / "x_gguf" / "other.Q4_K_M.gguf").write_text("?")
+    with pytest.raises(SystemExit):  # two candidates: refuse to guess
+        place_gguf(out)
