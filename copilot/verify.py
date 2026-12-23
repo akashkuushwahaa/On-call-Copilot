@@ -55,4 +55,7 @@ def verify(d: Diagnosis, ev: Evidence, alert: Alert) -> tuple[Diagnosis, bool]:
     ok = bool(kept)
     allowed = (ok and d.action in ALLOWED_ACTIONS[d.category]
                and d.target in allowed_targets(alert, ev, d.action))
+    if d.action == "rollback":  # R16: the alert's own text is not proof enough to undo a deploy
+        cluster = [i.text for i in ev.items if not i.source.startswith("alert/")]
+        allowed = allowed and any(quote_hits(q, cluster) for q in kept)
     return d.model_copy(update={"quotes": kept, "action": d.action if allowed else "none"}), ok

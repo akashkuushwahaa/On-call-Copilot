@@ -6,13 +6,18 @@ env: k3d · model: google_genai:gemini-3.5-flash-lite · date: 2026-12-23 · run
 
 - **Cluster:** k3d on a laptop, demo app (`frontend → orders → inventory → postgres`).
 - **Model:** `google_genai:gemini-3.5-flash-lite`, Gemini free tier. Temperature 0 is requested, but this model
-  uses fixed sampling defaults and ignores it, so results vary between calls.
+  uses fixed sampling defaults and appears to ignore it (observed run-to-run variance at temperature 0).
 - **Size:** 10 faults × 3 runs = 30 incidents.
 - **Approvals:** the harness approves proposed actions itself, through the operator CLI (`copilot.approve`).
 - **Date:** 2026-12-23, collected over 4 resumes because the laptop ran low on memory. Each run is independent: the
   harness resets the demo and sweeps approvals before every run, and skips recordings that already exist.
 - **Raw data:** `eval/runs/2026-12-23/` and `eval/recordings/`.
 - `ttd_*` is alert start to diagnosis; `e2e_*` is fault injection to diagnosis (includes the alert rule's wait).
+  `diagnosed_at` includes verification and the Discord post.
+- **Scored incident:** the first expected-alert incident the copilot diagnoses (single worker), so the scored pod
+  can vary between runs (for example frontend vs orders).
+- The DemoPodEvicted rule gained `for: 1m` and a Job-pod exclusion after the published run (spurious evictions from
+  completed pods); published numbers were collected with the earlier rule.
 - **Cost per incident:** n/a; Gemini free tier, $0 billed.
 
 ## Live run
@@ -76,7 +81,7 @@ On the 22 completed baseline runs category was 19/22 (86 %); most of the categor
 - **C. Lost incidents.** An Alertmanager refire inside `group_interval` (5m) with `send_resolved: false` was
   suppressed. `group_interval` is now 1m and the harness waits 75 s after the alerts go quiet.
 - **D. Reliability gap.** 6 of 30 baseline runs failed on Gemini 503 overload. The LLM client now makes up to
-  5 attempts with a 60 s timeout.
+  6 attempts with a 60 s timeout.
 
 ## Remaining misses
 
@@ -107,8 +112,9 @@ there were none.
 
 - The demo app only.
 - 3 runs per fault, so one run moves a per-fault score by a third.
-- A quote from the alert alone can ground `restart` or `scale_up`. The action allowlist, the target check and human
-  approval still gate it.
+- Alert-only quotes can ground `restart`/`scale_up`; rollback needs cluster evidence. The action allowlist, the
+  target check and human approval still gate them. The rollback rule was added after the published run; replaying the
+  verifier over the 30 recordings changes no action.
 - A verified quote exists in the evidence; that does not prove it supports the root cause.
 
 ## Extras

@@ -96,3 +96,13 @@ def test_tagged_quote_with_fake_text_is_rejected():
 def test_tag_only_and_short_remainder_quotes_are_rejected():
     for q in ("[logs/x]", "[x] ab"):
         assert not quote_hits(q, ["[logs/x] ab and more text"]), q
+
+
+def test_rollback_needs_cluster_evidence_but_restart_does_not():
+    ev = Evidence(items=[EvidenceItem(source="alert/A", text="orders keeps crash looping"),
+                         EvidenceItem(source="rollouts/orders", text="rev 2 image=orders:bad")])
+    q = ["orders keeps crash looping"]
+    out, ok = verify(d(quotes=q), ev, A)
+    assert ok and out.quotes == q and out.action == "none"
+    assert verify(d(quotes=[*q, "rev 2 image=orders:bad"]), ev, A)[0].action == "rollback"
+    assert verify(d(category="oom", action="restart", target="orders-1", quotes=q), ev, A)[0].action == "restart"

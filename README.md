@@ -366,5 +366,6 @@ Accuracy is measured in [eval/REPORT.md](eval/REPORT.md); no prompt was tuned ag
 - **A copilot crash between an approved write and its recheck leaves the incident non-terminal (`awaiting_approval`); the decision is audited, the outcome is not.**
 - **The exec'd approve CLI builds the full runtime** in the copilot container, which is why its memory limit is 768Mi.
 - **The click from a non-role account was verified by unit tests only** (no second account to try it live).
-- **`chaos/inject.py --revert` is `kubectl rollout undo`**, which flips between the last two revisions.
-  Reverting twice re-applies the fault; check `kubectl -n demo get deploy orders -o yaml` if in doubt.
+- **Alert-only quotes can ground `restart`/`scale_up`; rollback needs cluster evidence.** Human approval still gates all three.
+- **During a Gemini outage the single worker can stall about 12 min per incident** (5 retries × 60 s timeout × 2 calls);
+  approval expiry runs in the same loop.

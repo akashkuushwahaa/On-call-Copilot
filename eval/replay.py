@@ -1,5 +1,5 @@
 """Replay eval: run the graph on recorded evidence with Kubernetes stubbed; the LLM is real;
-temperature 0 is requested, but this model ignores it, so replay is not deterministic.
+temperature 0 is requested, but this model appears to ignore it, so replay is not deterministic.
 Usage: python -m eval.replay [--recordings DIR] [--thresholds FILE]. Exit 1 gate failed / write attempted, 2 no recordings."""
 import argparse
 import json

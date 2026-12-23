@@ -47,10 +47,17 @@ class FakeKube:
         self.alert_calls = 0
         self.fail_on = None
         self.late = {}
+        self.busy_polls, self.after_drain = 0, {}
 
     def run(self, argv):
         self.calls.append(argv)
         a = " ".join(argv)
+        if "XINFO GROUPS alerts" in a:
+            busy = self.busy_polls > 0
+            self.busy_polls -= 1
+            if not busy:
+                self.incidents.update(self.after_drain)
+            return f"name\r\ncopilot\r\npending\r\n{int(busy)}\r\nlag\r\n0\r\n"
         if "--scan --pattern" in a:
             pat = argv[-1]
             return "\r\n".join(f"incident:{i}" for i in self.incidents) if pat == "incident:*" else ("dedupe:1\r\n" if pat == "dedupe:*" else "")
@@ -204,3 +211,18 @@ def test_incident_wait_outlasts_a_slow_diagnosis(tmp_path):
     rec = live.run_one(FakeKube(), clock, FAULTS["bad_probe"], 1, tmp_path, cost=lambda i: None)
     assert clock.t - start == 75 + 1200  # flush wait, then the incident wait
     assert rec["extras"] == ["no incident for the expected alert within 1200s"]
+
+
+@pytest.mark.parametrize("busy, waited", [(3, 30), (10**6, 300)])
+def test_main_drains_the_stream_then_sweeps_late_incidents(tmp_path, busy, waited):
+    (tmp_path / "bad_probe-r1.json").write_text(json.dumps({"fault": "bad_probe", "status": "diagnosed", "diagnosis": None}))
+    k = FakeKube()
+    k.busy_polls = busy
+    k.after_drain = {"late": inc("late", "Other")}
+    if waited == 300:  # never drains: give up after the bound and still sweep
+        k.incidents = {"late": inc("late", "Other")}
+    clock = FakeClock()
+    start = clock.t
+    assert live.main(["--runs", "1", "--faults", "bad_probe", "--out", str(tmp_path / "o")], kube=k, clock=clock, rec_dir=tmp_path) == 0
+    assert clock.t - start == waited
+    assert k.incidents["late"]["status"] == "rejected"

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 KUBECTL = shlex.split(os.environ.get("KUBECTL", "kubectl"))
 INJECT = [sys.executable, str(ROOT / "chaos" / "inject.py")]
 RECHECK_TIMEOUT_S = 600
-INCIDENT_TIMEOUT_S = 1200  # one LLM call can take 5 x 60s plus backoff
+INCIDENT_TIMEOUT_S = 1200  # one LLM call can take 6 x 60s plus backoff
 TERMINAL = ("resolved", "still_firing", "action_failed", "rejected", "expired", "failed")
 AM = ("import httpx,json;print(json.dumps(httpx.get("
       "'http://kube-prometheus-stack-alertmanager.monitoring:9093/api/v2/alerts?active=true').json()))")
@@ -65,6 +65,18 @@ def sweep(kube) -> None:
                 _approve(kube, key.removeprefix("incident:"), "reject")
             except subprocess.CalledProcessError as e:
                 print(f"reject {key} failed (exit {e.returncode})", file=sys.stderr)
+
+
+def drain(kube, clock, timeout_s=300) -> None:
+    """Wait for the copilot to work through its alert stream, then sweep what it raised late."""
+    def idle():
+        lines = _redis(kube, "XINFO", "GROUPS", "alerts").split("\n")
+        group = dict(zip(lines[::2], lines[1::2]))  # one consumer group: field, value, field, value
+        return group.get("pending") == "0" and group.get("lag") == "0"
+
+    if not _wait(clock, timeout_s, idle):
+        print(f"alerts stream not drained after {timeout_s}s; a late incident may still await approval", file=sys.stderr)
+    sweep(kube)
 
 
 def _wait(clock, timeout_s: float, poll, every: float = 10):
@@ -198,6 +210,7 @@ def main(argv=None, kube=None, clock=Clock, rec_dir=ROOT / "eval" / "recordings"
                 r = run_one(kube, clock, fault, run, rec_dir)
             except Quota as e:
                 print(f"LLM quota hit ({str(e)[:200]}); re-run later to resume", file=sys.stderr)
+                drain(kube, clock)
                 return 3
             print(f"{fault.name}-r{run}: {r['status']} {(r['diagnosis'] or {}).get('category')}")
     recs = [json.loads(f.read_text()) for n in names for run in range(1, a.runs + 1) if (f := rec_dir / f"{n}-r{run}.json").exists()]
@@ -213,6 +226,7 @@ def main(argv=None, kube=None, clock=Clock, rec_dir=ROOT / "eval" / "recordings"
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
     (out / "report.md").write_text(render_report(metrics, recs, meta), encoding="utf-8")
     print(json.dumps(metrics, indent=2))
+    drain(kube, clock)
     return 0
 
 

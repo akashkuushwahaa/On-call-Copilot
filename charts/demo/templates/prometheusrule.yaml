@@ -19,7 +19,7 @@ spec:
           annotations:
             summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} cannot pull its image'
         - alert: DemoPodNotReady
-          expr: kube_pod_status_ready{namespace="{{ .Release.Namespace }}", condition="false"} == 1
+          expr: kube_pod_status_ready{namespace="{{ .Release.Namespace }}", condition="false"} == 1 unless on (namespace, pod) kube_pod_owner{namespace="{{ .Release.Namespace }}", owner_kind="Job"}
           for: 2m
           labels: {severity: warning}
           annotations:
@@ -67,8 +67,8 @@ spec:
             summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} is CPU throttled'
             description: 'Throttled period ratio is {{`{{ $value }}`}}'
         - alert: DemoPodEvicted
-          expr: sum by (namespace, pod) (kube_pod_status_phase{namespace="{{ .Release.Namespace }}", phase=~"Failed|Succeeded"}) == 1
-          for: 0m
+          expr: sum by (namespace, pod) (kube_pod_status_phase{namespace="{{ .Release.Namespace }}", phase=~"Failed|Succeeded"}) == 1 unless on (namespace, pod) kube_pod_owner{namespace="{{ .Release.Namespace }}", owner_kind="Job"}
+          for: 1m
           labels: {severity: warning}
           annotations:
             summary: 'Pod {{`{{ $labels.namespace }}/{{ $labels.pod }}`}} was evicted'
