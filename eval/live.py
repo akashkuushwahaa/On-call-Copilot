@@ -1,5 +1,5 @@
 """Live eval: inject each fault into the k3d demo, let the copilot diagnose, approve through the real
-claim+resume CLI, record the outcome. Usage: python -m eval.live --runs 3 [--faults a,b] [--out DIR]
+claim+resume CLI, record the outcome. Usage: python -m eval.live --runs 3 [--faults a,b] [--out DIR] [--recordings DIR]
 Everything touching the cluster goes through Kube.run. Exit 3 = LLM quota hit, re-run later (resumable)."""
 import argparse
 import json
@@ -197,10 +197,12 @@ def main(argv=None, kube=None, clock=Clock, rec_dir=ROOT / "eval" / "recordings"
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--faults", default=",".join(FAULTS))
     p.add_argument("--out")
+    p.add_argument("--recordings")
     a = p.parse_args(argv)
     date = _iso(clock.now())[:10]
     out = Path(a.out or ROOT / "eval" / "runs" / date)
     names = a.faults.split(",")
+    rec_dir = Path(a.recordings or rec_dir)
     for fault in (FAULTS[n] for n in names):
         for run in range(1, a.runs + 1):
             if (rec_dir / f"{fault.name}-r{run}.json").exists():
@@ -214,11 +216,13 @@ def main(argv=None, kube=None, clock=Clock, rec_dir=ROOT / "eval" / "recordings"
                 return 3
             print(f"{fault.name}-r{run}: {r['status']} {(r['diagnosis'] or {}).get('category')}")
     recs = [json.loads(f.read_text()) for n in names for run in range(1, a.runs + 1) if (f := rec_dir / f"{n}-r{run}.json").exists()]
-    try:
-        model = kube.run([*KUBECTL, "-n", "copilot", "exec", "deploy/oncall-copilot", "--", "printenv", "LLM_MODEL"]).strip()
-    except Exception:  # noqa: BLE001
-        model = "?"
-    meta = {"env": "k3d", "model": model, "date": date, "runs": a.runs}
+    def env(name):
+        try:
+            return kube.run([*KUBECTL, "-n", "copilot", "exec", "deploy/oncall-copilot", "--", "printenv", name]).strip()
+        except Exception:  # noqa: BLE001
+            return "?"
+
+    meta = {"env": "k3d", "model": env("LLM_MODEL"), "triage_model": env("TRIAGE_MODEL"), "date": date, "runs": a.runs}
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
     (out / "meta.json").write_text(json.dumps(meta))

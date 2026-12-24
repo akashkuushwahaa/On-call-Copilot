@@ -85,6 +85,8 @@ def _fmt(v) -> str:
 
 def render_report(metrics: dict, records: list[dict], meta: dict) -> str:
     head = " · ".join(f"{k}: {meta.get(k, '?')}" for k in ("env", "model", "date", "runs"))
+    if "triage_model" in meta:
+        head += f"\n\ntriage_model: {meta['triage_model']}"
     lines = [f"# Eval report\n\n{head}\n", "| metric | value |", "|---|---|"]
     lines += [f"| {k} | {_fmt(v)} |" for k, v in metrics.items() if k != "per_fault"]
     lines += ["", "| fault | n | category_ok | action_ok |", "|---|---|---|---|"]

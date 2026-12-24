@@ -83,6 +83,8 @@ class FakeKube:
             self.incidents.update(self.late)
         if "inject.py" in a and self.fail_on and self.fail_on in a:
             raise subprocess.CalledProcessError(1, argv)
+        if a.endswith(("printenv LLM_MODEL", "printenv TRIAGE_MODEL")):
+            return f"fake-{argv[-1]}\n"
         if "copilot.approve" in a:
             iid, verb = argv[-2:]
             self.incidents[iid]["status"] = "resolved" if verb == "approve" else "rejected"
@@ -133,6 +135,19 @@ def test_skip_existing_recording(tmp_path):
     assert live.main(["--runs", "1", "--faults", "bad_probe", "--out", str(tmp_path / "o")], kube=k, clock=FakeClock(), rec_dir=tmp_path) == 0
     assert not any("inject.py" in " ".join(c) for c in k.calls)
     assert (tmp_path / "o" / "metrics.json").exists()
+    meta = json.loads((tmp_path / "o" / "meta.json").read_text())
+    assert meta["model"] == "fake-LLM_MODEL" and meta["triage_model"] == "fake-TRIAGE_MODEL"
+    assert "triage_model: fake-TRIAGE_MODEL" in (tmp_path / "o" / "report.md").read_text(encoding="utf-8")
+
+
+def test_main_recordings_flag_writes_there(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    k = FakeKube(incidents={"abc": new_inc(FAULTS["bad_probe"], "diagnosed")})
+    args = ["--runs", "1", "--faults", "bad_probe", "--out", "o", "--recordings", "rec"]
+    assert live.main(args, kube=k, clock=FakeClock(), rec_dir=tmp_path / "default") == 0
+    assert (tmp_path / "rec" / "bad_probe-r1.json").exists()
+    assert not (tmp_path / "default").exists()
+    assert (tmp_path / "o" / "results.jsonl").read_text()
 
 
 def test_quota_error_stops_with_exit_3(tmp_path):
