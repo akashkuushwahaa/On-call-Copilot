@@ -31,6 +31,12 @@ spec:
           image: {{ .Values.ollama.image }}
           securityContext:
             allowPrivilegeEscalation: false  # the image runs as root and keeps models in /root/.ollama
+          env:
+            # Fit the 1Gi limit: the default 4096 context adds ~470Mi of KV cache and got the pod OOMKilled.
+            # Prompts are ~350 tokens (training max_seq 1024). One slot, since each slot has its own context.
+            - {name: OLLAMA_CONTEXT_LENGTH, value: "1024"}
+            - {name: OLLAMA_NUM_PARALLEL, value: "1"}
+            - {name: OLLAMA_KEEP_ALIVE, value: "-1"}  # stay loaded: no reload spike on every alert after 5m idle
           ports:
             - containerPort: 11434
           readinessProbe:
