@@ -4,7 +4,8 @@ metadata:
   name: oncall-copilot
 spec:
   replicas: 1
-  strategy: {type: Recreate}  # one worker on the alert stream at a time
+  # one worker on the alert stream at a time; null clears the defaulted rollingUpdate on upgrade
+  strategy: {type: Recreate, rollingUpdate: null}
   selector:
     matchLabels:
       app: oncall-copilot

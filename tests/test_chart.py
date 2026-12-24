@@ -34,10 +34,16 @@ def test_ollama_enabled_renders_server_and_copilot_env():
     assert '{name: OLLAMA_HOST, value: "http://oncall-copilot-ollama:11434"}' in out
 
 
-def test_chart_copilot_strategy_recreate():
+def test_chart_strategies_are_recreate_and_clear_rolling_update():
+    strategies = {d["metadata"]["name"]: d["spec"]["strategy"] for d in yaml.safe_load_all(render())
+                  if d and d["kind"] == "Deployment"}
+    assert strategies == {n: {"type": "Recreate", "rollingUpdate": None}
+                          for n in ("oncall-copilot", "oncall-copilot-redis", "oncall-copilot-ollama")}
+
+
+def test_chart_copilot_webhook_token_env():
     deploy = next(d for d in yaml.safe_load_all(render())
                   if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "oncall-copilot")
-    assert deploy["spec"]["strategy"]["type"] == "Recreate"
     env = {e["name"]: e for e in deploy["spec"]["template"]["spec"]["containers"][0]["env"]}
     assert env["WEBHOOK_TOKEN"]["valueFrom"]["secretKeyRef"] == {
         "name": "oncall-copilot-secrets", "key": "WEBHOOK_TOKEN", "optional": True}

@@ -17,6 +17,7 @@ spec:
   replicas: 1
   strategy:
     type: Recreate  # RWO volume: old pod must release it first
+    rollingUpdate: null  # clears the defaulted field on upgrade
   selector:
     matchLabels:
       app: oncall-copilot-ollama

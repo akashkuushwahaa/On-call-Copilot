@@ -71,9 +71,6 @@ echo "==> oncall-copilot into copilot"
 # Re-run: a changed secret only takes effect on a restart. First install needs none.
 existed=0
 k -n copilot get deploy/oncall-copilot >/dev/null 2>&1 && existed=1
-# helm can't switch a live RollingUpdate Deployment to Recreate (the defaulted rollingUpdate field stays).
-[ "$existed" = 0 ] || k -n copilot patch deploy/oncall-copilot --type=merge \
-  -p '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}'
 helm upgrade --install oncall-copilot charts/oncall-copilot -n copilot \
   --set image.repository="${IMAGE_PREFIX}oncall-copilot" --set image.tag="$TAG" \
   ${OLLAMA_ENABLED:+--set ollama.enabled=$OLLAMA_ENABLED} --wait --timeout 5m
