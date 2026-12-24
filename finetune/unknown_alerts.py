@@ -66,9 +66,9 @@ def to_alert(rule: dict, rng: random.Random) -> dict:
 
 
 def split(rules: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Whole groups: sorted by name, every 5th is held out for eval."""
+    """Whole groups: sorted by name, every 3rd (index % 3 == 2) is held out for eval."""
     groups = sorted({r["group"] for r in rules})
-    held = {g for i, g in enumerate(groups) if i % 5 == 4}
+    held = {g for i, g in enumerate(groups) if i % 3 == 2}
     rules = sorted(rules, key=lambda r: json.dumps(r, sort_keys=True))
     return [r for r in rules if r["group"] not in held], [r for r in rules if r["group"] in held]
 

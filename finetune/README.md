@@ -24,7 +24,7 @@ The data comes from `uv run python -m finetune.dataset` (`finetune/data/{train,v
 The `unknown` class (60 examples, like each demo fault) is built from alerts the demo never fires: the default
 alerting rules of kube-prometheus-stack 96.5.0, rendered offline with `helm template` and kept in
 `finetune/data/upstream_rules.json` (159 rules, 19 groups). `finetune/unknown_alerts.py` fills their Go templates
-with plausible labels and values. Whole rule groups are held out: groups sorted by name, every 5th one goes to
+with plausible labels and values. Whole rule groups are held out: groups sorted by name, every 3rd one goes to
 `eval/unknown_alerts/` (written by `uv run python -m finetune.unknown_alerts`), and `build()` raises if a held-out
 alertname appears in training. Score that set with `python -m eval.triage_compare --alerts eval/unknown_alerts ...`.
 

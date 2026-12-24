@@ -29,5 +29,5 @@ def test_split_is_by_group_and_disjoint():
     assert not {r["alert"] for r in train} & {r["alert"] for r in held}
     assert not {r["group"] for r in train} & {r["group"] for r in held}
     groups = sorted({r["group"] for r in rules})
-    assert {r["group"] for r in held} == {g for i, g in enumerate(groups) if i % 5 == 4}
+    assert {r["group"] for r in held} == {g for i, g in enumerate(groups) if i % 3 == 2}
     assert split(list(reversed(rules))) == split(rules)

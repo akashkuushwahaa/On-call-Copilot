@@ -32,7 +32,7 @@ def rules(groups=10, per_group=2):
 
 def sources(tmp_path, extra=(), families=10, upstream=None):
     """Harvest dir with `families` real alerts per fault, baseline dir with one null and one `extra` per item,
-    upstream rules: 10 groups of 2, so 16 rules train and 4 are held out."""
+    upstream rules: 10 groups of 2, so 14 rules train and 6 (g2, g5, g8) are held out."""
     harvest, baseline = tmp_path / "real", tmp_path / "baseline"
     (tmp_path / "rules.json").write_text(json.dumps(rules() if upstream is None else upstream))
     harvest.mkdir()
@@ -172,7 +172,7 @@ def test_build_includes_unknown_class(tmp_path):
     assert len(unknown) == 60
     assert {e["messages"][2]["content"] for e in unknown} == {json.dumps({"category": "unknown", "confidence": 0.9})}
     names = {parsed(e)["alertname"] for e in unknown}
-    assert names <= {r["alert"] for r in rules() if r["group"] not in ("g4", "g9")}
+    assert names <= {r["alert"] for r in rules() if r["group"] not in ("g2", "g5", "g8")}
     # val holds whole rules
     by_split = [{parsed(e)["alertname"] for e in s if fault_of(e) == "unknown"} for s in (train, val)]
     assert by_split[1] and not by_split[0] & by_split[1]
@@ -180,6 +180,6 @@ def test_build_includes_unknown_class(tmp_path):
 
 def test_build_rejects_heldout_unknown_in_training(tmp_path):
     upstream = rules()
-    upstream[0] = dict(upstream[0], alert=upstream[8]["alert"])  # g0 (train) reuses an alertname of g4 (held out)
+    upstream[0] = dict(upstream[0], alert=upstream[4]["alert"])  # g0 (train) reuses an alertname of g2 (held out)
     with pytest.raises(ValueError, match="leak"):
         build(**sources(tmp_path, upstream=upstream))
