@@ -28,7 +28,7 @@ BAD_OUTPUT = (OutputParserException, ValidationError)
 NOTES = [
     "## Notes",
     "",
-    ("- Demo alert text is templated: 360 of 600 training examples match an eval alert except pod name, fingerprint, "
+    ("- Demo alert text is templated: 360 of the 600 demo-fault training examples (660 with the unknown class) match an eval alert except pod name, fingerprint, "
      "time and measured values. The held-out score measures recognition of known demo alert templates, not "
      "generalisation to unseen alerts."),
     ("- This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the "
@@ -39,8 +39,12 @@ NOTES = [
      "that. The first call per Ollama model includes model load. Gemini latencies include any client retry backoff."),
     ("- Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free tier; no paid-tier price was "
      "computed."),
-    ("- If the triage model fails, the graph asks the big model instead (spec §7.2) and logs it. The "
-     "confidence-threshold half of §7.2 cannot fire, because the fine-tune always answers 0.9."),
+    ("- If the triage model fails, answers unknown, or is below 0.5 confidence, the graph asks the big model "
+     "instead (spec §7.2) and logs which model triaged. The fine-tune answers 0.9 for every class, so in practice "
+     "its unknown answer is what hands an alert to the big model."),
+    ("- Unknown set (`--alerts eval/unknown_alerts`): kube-prometheus-stack rule groups held out from training. "
+     "Synthetic upstream alerts differ from demo alerts on the surface (runbook_url, labels), so this measures "
+     "\"not a demo alert\" more than understanding. 4 of 51 held-out rules are near-templates of training rules."),
     ("- `triage_fallbacks` (in eval metrics) now means both triage models failed (or the only one, when triage and "
      "diagnosis share a model). It is a proxy: a genuine unknown/0.0 answer would also count."),
 ]

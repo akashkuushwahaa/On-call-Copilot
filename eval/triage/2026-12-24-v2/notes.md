@@ -1,0 +1,2 @@
+- 2026-12-24 v2 run: `ft` is `oncall-triage:0.6b-v2`, retrained with the `unknown` class (594 train / 66 val, val_accuracy 1.0). Same 30 recordings as v1. The laptop's memory reaper stopped the run once at row 60; it was resumed into the same results dir and is complete. No Gemini 429s.
+- Gemini scored 23/30 here and 24/30 in v1 on the same alerts: run-to-run variance of the big model, not a change on our side.
