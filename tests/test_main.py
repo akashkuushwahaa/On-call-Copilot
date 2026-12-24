@@ -2,6 +2,8 @@ import asyncio
 import logging
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from copilot import main
 
 
@@ -41,6 +43,17 @@ def test_run_resume_adds_langfuse_tags(fake_redis, monkeypatch):
         rt = main.build_runtime(MagicMock(approval_timeout_s=60, recheck_timeout_s=60, evidence_budget_chars=1))
     rt.run_resume("i1", "timeout", "timeout")
     assert seen["m"] == {"langfuse_tags": ["bad_image", "rollback"]}
+
+
+@pytest.mark.parametrize("triage_model,shared", [("p:big", True), ("ollama:small", False)])
+def test_one_client_when_triage_and_diagnosis_use_the_same_model(fake_redis, triage_model, shared):
+    s = MagicMock(llm_model="p:big", triage_model=triage_model)
+    with patch.object(main, "redis"), patch.object(main, "config"), patch.object(main, "client"), \
+         patch.object(main, "make_saver"), patch.object(main, "build_graph") as build, \
+         patch.object(main, "make_llm", side_effect=lambda _m: object()):
+        main.build_runtime(s)
+    triage_llm, diagnose_llm = build.call_args.args[:2]
+    assert (triage_llm is diagnose_llm) is shared
 
 
 def test_make_llm_ollama_sends_no_think_flag():

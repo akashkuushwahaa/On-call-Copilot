@@ -67,7 +67,15 @@ def build_graph(triage_llm, diagnose_llm, gather_fn: Callable[[Alert], Evidence]
         return {}
 
     g = StateGraph(IncidentState)
-    g.add_node("triage", lambda s: {"triage": triage(s["alert"], triage_llm)})
+    def triage_node(s):
+        t = triage(s["alert"], triage_llm)
+        # spec §7.2: triage model down -> the big model (triage() logs which call failed)
+        if t.category == "unknown" and t.confidence == 0.0 and triage_llm is not diagnose_llm:
+            log.warning("triage model failed, using the big model")
+            t = triage(s["alert"], diagnose_llm)
+        return {"triage": t}
+
+    g.add_node("triage", triage_node)
     g.add_node("gather_evidence", lambda s: {"evidence": gather_fn(s["alert"])})
     def diagnose_node(s):
         d = diagnose(s["alert"], s["triage"], s["evidence"], diagnose_llm)

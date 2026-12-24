@@ -33,8 +33,10 @@ def render(example: dict, tokenizer) -> str:
 def split(example: dict, tokenizer) -> dict:
     """trl's prompt-completion format, which computes the loss on the completion only."""
     prompt = render({"messages": example["messages"][:-1]}, tokenizer)
+    full = render(example, tokenizer)
+    assert full.startswith(prompt), "chat template mismatch: the full render does not start with the prompt"
     # strip the newline so the completion ends in EOS and trl does not append a second one
-    return {"prompt": prompt, "completion": render(example, tokenizer).removeprefix(prompt).rstrip("\n")}
+    return {"prompt": prompt, "completion": full.removeprefix(prompt).rstrip("\n")}
 
 
 def category(output: str) -> str | None:

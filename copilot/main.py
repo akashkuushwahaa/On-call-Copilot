@@ -92,8 +92,11 @@ def build_runtime(s: Settings) -> Runtime:
         text = format_message(st["incident_id"], st["alert"], d, st["verified"], s.approval_timeout_s // 60)
         return post(text, components=buttons(st["incident_id"])) if d.action != "none" else post(text)
 
+    diagnose_llm = make_llm(s.llm_model)
+    # one client when both names match, so a failed triage isn't retried on the same model
+    triage_llm = diagnose_llm if s.triage_model == s.llm_model else make_llm(s.triage_model)
     graph = build_graph(
-        make_llm(s.triage_model), make_llm(s.llm_model),
+        triage_llm, diagnose_llm,
         lambda a: gather(a, core, apps, s.evidence_budget_chars),
         notify,
         lambda a, d: actions.execute(a, d, apps, core, r, s, now=datetime.now(UTC)),

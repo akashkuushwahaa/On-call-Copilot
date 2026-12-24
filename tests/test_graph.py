@@ -236,4 +236,38 @@ def test_graph_runs_diagnose_after_triage_fallback():
     g = build_graph(BadTriage(ConnectionError("down")), Stub(GOOD), lambda a: EV, lambda s: "m1",
                     MagicMock(), MagicMock(), MagicMock(), InMemorySaver())
     st = start(g, "i1")
-    assert st["triage"] == FALLBACK and st["diagnosis"].action == "rollback"
+    assert st["triage"].category == "bad_deploy_crash" and st["diagnosis"].action == "rollback"
+
+
+def _triaged(triage_llm, diagnose_llm):
+    g = build_graph(triage_llm, diagnose_llm, lambda a: EV, lambda s: "m1",
+                    MagicMock(), MagicMock(), MagicMock(), InMemorySaver())
+    return start(g, "i1")["triage"]
+
+
+def test_graph_triage_failure_uses_the_big_model(caplog):
+    t = _triaged(BadTriage(ConnectionError("down")), Stub(GOOD))
+    assert t == Triage(category="bad_deploy_crash", confidence=0.9)
+    assert "triage model failed, using the big model" in caplog.text
+
+
+class Counting(Stub):
+    """Triage raises, diagnosis works; counts the triage calls."""
+
+    calls = 0
+
+    def with_structured_output(self, schema):
+        if schema is not Triage:
+            return super().with_structured_output(schema)
+        self.calls += 1
+        return BadTriage(ConnectionError("down")).with_structured_output(schema)
+
+
+def test_graph_triage_stays_unknown_when_both_models_fail():
+    big = Counting(GOOD)
+    assert _triaged(BadTriage(ConnectionError("down")), big) == FALLBACK and big.calls == 1
+
+
+def test_graph_does_not_retry_triage_on_the_same_model():
+    llm = Counting(GOOD)
+    assert _triaged(llm, llm) == FALLBACK and llm.calls == 1

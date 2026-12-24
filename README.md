@@ -8,6 +8,7 @@ that must quote that evidence verbatim, checks the quotes, and posts the result 
 
 Live run of 2026-12-23: k3d demo app, `gemini-3.5-flash-lite`, 10 faults × 3 runs.
 Details, baseline comparison, misses and limits: [eval/REPORT.md](eval/REPORT.md).
+The live eval used Gemini for triage; the fine-tuned triage default has not been run end to end.
 
 | category accuracy | action accuracy | evidence precision | executed fixes resolved | time to diagnosis p50 |
 |---|---|---|---|---|
@@ -38,9 +39,15 @@ see [Bring the stack up](#2-bring-the-stack-up) for installing with or without t
 
 Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free tier; no paid-tier price was computed.
 
-- Demo alert text is templated. One training source (the 2026-12-22 baseline run) has alerts equal to eval alerts
-  except pod hash, fingerprint and time. The held-out score measures recognition of known demo alert templates, not
+- Demo alert text is templated: 360 of 600 training examples match an eval alert except pod name, fingerprint,
+  time and measured values. The held-out score measures recognition of known demo alert templates, not
   generalisation to unseen alerts.
+- **Demo only.** The fine-tune knows only the demo's 10 alert rules: no `unknown` class, constant 0.9 confidence.
+  On other clusters set `ollama.enabled=false` (or `OLLAMA_ENABLED=false`). Alerts longer than the 1024-token
+  context may be truncated.
+- If the triage model fails, the big model does triage (spec §7.2) and the copilot logs it. The
+  confidence-threshold half of §7.2 cannot fire, because the fine-tune always answers 0.9. `triage_fallbacks` in
+  eval metrics now means both triage models failed.
 - This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the
   end-to-end category accuracy in [eval/REPORT.md](eval/REPORT.md).
 
@@ -73,7 +80,7 @@ scripts/dev-up.sh
 scripts/load-triage-model.sh finetune/outputs/qwen3-0.6b/gguf/qwen3-0.6b.Q4_K_M.gguf finetune/outputs/qwen3-0.6b/gguf/Modelfile
 ```
 
-With Ollama enabled and no model loaded, triage falls back to `unknown`. Keep passing `OLLAMA_ENABLED=false` on
+With Ollama enabled and no model loaded, triage falls back to the big model. Keep passing `OLLAMA_ENABLED=false` on
 re-runs if you have no GGUF. Setting it on a cluster that already has Ollama deletes the loaded weights.
 
 This creates the k3d cluster `oncall` (traefik disabled), builds `oncall-copilot:dev` and `oncall-demo:dev`,

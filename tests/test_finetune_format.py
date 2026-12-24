@@ -1,6 +1,6 @@
 import pytest
 
-from finetune.train import clear_ggufs, place_gguf, render
+from finetune.train import clear_ggufs, place_gguf, render, split
 
 
 class Tokenizer:
@@ -27,6 +27,17 @@ def test_render_disables_thinking():
     assert "<think>" not in full + prompt
     # training and decoding share the prompt, so the completion is exactly what follows it
     assert full == prompt + "a<|im_end|>\n"
+
+
+def test_split_refuses_a_template_that_breaks_the_prompt_prefix():
+    class Shifted(Tokenizer):  # the prompt is no longer a prefix of the full render
+        def apply_chat_template(self, messages, **kwargs):
+            return ("" if kwargs["add_generation_prompt"] else "<bos>") + super().apply_chat_template(messages, **kwargs)
+
+    example = {"messages": [{"role": r, "content": r[0]} for r in ("system", "user", "assistant")]}
+    assert split(example, Tokenizer())["completion"] == "a<|im_end|>"
+    with pytest.raises(AssertionError, match="chat template"):
+        split(example, Shifted())
 
 
 def test_export_never_reuses_a_stale_gguf(tmp_path):
