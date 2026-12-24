@@ -3,7 +3,8 @@
 The living record of this project: what it is, how it works, what's proven, and how to present it.
 **Update it at the end of every plan** (see [How to update](#how-to-update-this-file)).
 
-Last updated: 2026-12-22, after Plan 2 merged.
+Last updated: 2026-12-24, after Plan 4's triage comparison and ship decision (merged and pushed).
+Interview preparation: [ON_CALL_COPILOT_INTERVIEW.md](ON_CALL_COPILOT_INTERVIEW.md).
 
 ---
 
@@ -31,8 +32,21 @@ verbatim, and no cluster write happens without a human approval. Code, RBAC and 
 |---|---|---|
 | Plan 1 | Diagnose-only loop: alert → evidence → verified diagnosis → Discord. Terraform for AWS. | ✅ Merged, live on AWS 2026-12-21 |
 | Plan 2 | Fix-with-approval: rollback / restart / scale-up behind Discord Approve/Reject, durable approvals, guards, RBAC | ✅ Merged 2026-12-22, live on k3d |
-| Plan 3 | Eval: 10-fault catalog, chaos CronJob, live eval harness, replay CI gate, published numbers | ⏳ Next |
-| Plan 4 | Fine-tune: QLoRA ~0.5B triage model served by Ollama, compared against the prompted big model | ⏳ Planned |
+| Plan 3 | Eval: 10-fault catalog, chaos CronJob, live eval harness, replay CI gate, published numbers | ✅ Merged and pushed 2026-12-24; replay CI gate passed its first CI run (2026-12-24) |
+| Plan 4 | Fine-tune: QLoRA Qwen3-0.6B triage model served by in-cluster Ollama, compared against Gemini | ✅ Merged and pushed 2026-12-24; shipped as default triage, live on k3d |
+
+**Plan 3, part by part (2026-12-23):**
+
+| Part | Status |
+|---|---|
+| Hardening: checkpoint TTL, terminal-status guard, bot start logging, smoke trap | Implemented |
+| Demo app fault switches, metrics and load generator | Implemented |
+| Ten-fault catalog and nine alert rules | Implemented |
+| Eval fields stored on each incident, `eval/catalog.py`, `eval/metrics.py` | Implemented |
+| Live eval harness (`eval/live.py`) | Implemented; 30/30 published run |
+| Replay eval and CI gate (`eval/replay.py`) | Implemented; passed locally and in CI (2026-12-24: category 0.933, precision 1.0, action 0.733 vs 0.70 threshold) |
+| Chaos CronJob | Implemented, off by default |
+| Published report with accuracy numbers | Implemented: [eval/REPORT.md](../eval/REPORT.md) |
 
 ## 4. Architecture
 
@@ -60,6 +74,7 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
   - the action must be legal for the diagnosed category;
   - the target must come from the evidence.
   If any check fails, the proposal is downgraded to "no action".
+  This proves that a quote exists in the evidence. It does not prove that the quote supports the root cause.
 - **Prompt-injection hardening:** evidence is fenced in a random per-run tag (`<evidence-{hex}>`), so log
   content can't close the fence.
 
@@ -69,12 +84,14 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
 |---|---|
 | `copilot/` | `intake.py` webhook · `worker.py` stream consumer · `graph.py` LangGraph · `evidence.py` · `llm.py` · `verify.py` · `actions.py` (the only module allowed to write to the cluster) · `approvals.py` · `bot.py` Discord · `approve.py` operator CLI · `notify.py` · `config.py` |
 | `charts/oncall-copilot` | Helm chart: copilot + Redis (PVC, AOF), RBAC, NetworkPolicy |
-| `charts/demo` | Demo app `frontend → orders → inventory → postgres` + PrometheusRule alerts |
-| `chaos/inject.py` | Fault injector (`bad_image`, `bad_deploy_crash`, `bad_probe`) |
+| `charts/demo` | Demo app `frontend → orders → inventory → postgres` + nine PrometheusRule alerts, PodMonitor and load generator |
+| `chaos/inject.py` | Fault injector: `oom`, `bad_deploy_crash`, `bad_image`, `bad_deploy_errors`, `bad_probe`, `dependency_down`, `cpu_saturation`, `resource_exhaustion`, `slow_dependency`, `disk_pressure` |
+| `demo/` | Demo app source: fault switches (`POST /fault/{name}`) and Prometheus metrics |
+| `eval/` | `catalog.py` expected alert, action and target per fault · `metrics.py` scoring · `live.py` live harness · `replay.py` CI gate · `REPORT.md`, `runs/`, `recordings/` |
 | `infra/` | Terraform: one EC2 instance running k3s, IAM/SSM, budgets, self-terminate |
 | `scripts/` | `dev-up.sh` (k3d) · `install-stack.sh` · `smoke.sh` (+ `--approve`) · `check-rbac.py` (CI) |
-| `tests/` | 89 pytest tests |
-| `.github/workflows/ci.yml` | ruff, pytest, `uv sync --locked`, RBAC check, multi-arch image build to GHCR |
+| `tests/` | 170 pytest tests (2026-12-23) |
+| `.github/workflows/ci.yml` | ruff, pytest, `uv sync --locked`, `helm lint`, RBAC check, `terraform fmt` and `validate`, multi-arch image build to GHCR |
 
 ## 5. Tech stack
 
@@ -88,7 +105,8 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
 | IaC / cloud | Terraform (S3 backend), AWS EC2 `c7i-flex.large`, IAM, SSM Parameter Store + Session Manager, AWS Budgets, IMDSv2 |
 | CI/CD | GitHub Actions, docker buildx multi-arch images, GHCR |
 | Observability | Langfuse (LLM traces, cost and latency) |
-| Planned | Ollama, QLoRA fine-tuning (~0.5B model), an eval harness with a CI regression gate |
+| Eval | Live fault-injection harness and a replay CI gate with per-metric thresholds (passing in CI; manual or same-repo PR trigger) |
+| Fine-tuning / serving | Unsloth QLoRA (WSL2, RTX 4050 6 GB), trl SFT (completion-only loss), GGUF q4_k_m via llama.cpp, Ollama (CPU, in-cluster, 1Gi) |
 
 ## 6. Key engineering decisions (and why)
 
@@ -135,11 +153,65 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
   - the approve CLI was killed for running out of memory;
   - the rollback recency check broke when Kubernetes reused an old ReplicaSet.
 
-**Quality gates:** 89 tests, ruff, RBAC policy check, a per-task code review, and a final whole-branch review
+**Plan 3 eval, k3d (2026-12-23, `gemini-3.5-flash-lite`, 10 faults × 3 runs; full report in `eval/REPORT.md`):**
+
+| Metric | Baseline (2026-12-22) | Published (2026-12-23) |
+|---|---|---|
+| Category accuracy | 0.633 | 0.933 |
+| Action accuracy | 0.40 | 0.80 |
+| Evidence precision (not comparable, see below; 0.848 recomputed with the current scorer, the run file records 0.788) | 0.848 | 1.0 |
+| Executed fixes that resolved | 8/8 | 18/18 |
+| Failed runs | 8 | 0 |
+| Time to diagnosis p50 | 15.3 s | 16.7 s |
+
+- The baseline run exposed 3 bugs and 1 reliability gap, then fixed: tagged quotes rejected by the verifier; alert
+  annotations missing from the evidence; refires suppressed by Alertmanager's `group_interval`; Gemini 503s with too
+  few retries.
+- Evidence precision is not comparable: alert quotes now count as evidence, so an alert-only quote can ground
+  restart/scale_up (the allowlist, target check and human approval still gate it).
+- Remaining misses are model choices, with no prompt tuning against the eval: `dependency_down` action `none` (3/3),
+  `resource_exhaustion` (0/3 actions), `disk_pressure` category (1 of 3 wrong).
+- Replay (one local run): category 0.90, precision 1.0, action 0.833, exit 0 against thresholds 0.83 / 0.90 / 0.70.
+
+**Plan 4 triage fine-tune (2026-12-24; full table and notes in `eval/TRIAGE.md`):**
+- Data: harvested 70 real alerts live (7 rounds × 10 faults), plus 28 baseline alerts, augmented to 540 train / 60 val.
+  A leakage guard checks the 30 held-out eval alerts at source and output level.
+- Trained Qwen3-0.6B and 1.7B with QLoRA (3 epochs, RTX 4050); val accuracy 1.0 both. GGUF q4_k_m: 397 MB / 1.1 GB.
+- Triage on the 30 held-out alerts, Ollama on laptop CPU:
+
+| Model | Correct | p50 latency |
+|---|---|---|
+| Fine-tuned 0.6B (shipped default) | 29/30 (96.7 %) | 0.55 s |
+| Gemini `flash-lite` (previous triage) | 24/30 (80.0 %) | 0.90 s |
+| Fine-tuned 1.7B (reference) | 27/30 (90.0 %) | 1.32 s |
+| Prompted base `qwen3:0.6b` | 15/30 (50.0 %) | 7.68 s |
+
+- Caveats: demo alert text is templated (360 of 600 training examples match an eval alert except pod name,
+  fingerprint, time and values), so this measures recognition of known demo alerts, not generalisation. It is
+  the triage step only; Gemini still diagnoses, and the fine-tuned default has not been run through the full live eval.
+- Live on k3d: a `bad_image` alert triaged by in-cluster Ollama (0.72 s warm, 3.17 s cold), pod at 844 Mi under a
+  1 Gi limit. With Ollama scaled to 0, triage fell back to Gemini (spec §7.2), verified live.
+- The live run found and fixed 3 serving bugs: Ollama's `think:false` changed the prompt (347 vs 343 tokens,
+  markdown output); Ollama silently used the GPU through Vulkan; a 4096-token context OOM-killed the pod at 1 Gi.
+
+**Quality gates at the Plan 2 merge:** 89 tests, ruff, RBAC policy check, a per-task code review, and a final whole-branch review
 before each merge.
 
-**Honest gaps** (from the README's Known gaps): category labels vary between runs; `bad_deploy_crash` often
-returns no quotes; the Gemini free tier is the bottleneck. Plan 3's eval will measure accuracy.
+**Honest gaps** (from the README's Known gaps): the eval's remaining model misses are `dependency_down` and
+`resource_exhaustion` actions and one `disk_pressure` label (`eval/REPORT.md`); the Gemini free tier is the bottleneck.
+
+**Gaps found in a source review on 2026-12-22** (by reading, not reproduced live):
+
+| Gap | Where | Recommended improvement |
+|---|---|---|
+| The approval is registered after the Discord message is posted. A click in between gets "already handled"; if Redis fails there, the incident can't be approved | `notify.process_entry` | Register before posting |
+| A crash replay creates a new incident id, so a duplicate message | `notify.process_entry` | Derive the id from the stream entry id |
+| The consumer name is hard-coded and entries are processed one at a time, so extra replicas are unsafe | `worker.run_worker` | Pod name as consumer, `XAUTOCLAIM` |
+| The dedupe key isn't cleared on `resolved`, so a re-fire within an hour is dropped | `intake.enqueue` | Clear the key on `resolved` |
+| `POST /alerts` has no authentication; only the NetworkPolicy protects it | `intake.py` | Shared secret or mTLS |
+| Logs go to the LLM provider without redaction | `evidence.py`, `llm.py` | Redact secrets first |
+| Synchronous Redis calls run inside async handlers | `intake.py`, `bot.py` | Async client |
+| An `ApiException` while listing events fails the whole diagnosis | `evidence._events` | Catch it, as the other calls do |
 
 ## 8. Skills this project demonstrates
 
@@ -149,16 +221,16 @@ returns no quotes; the Gemini free tier is the bottleneck. Plan 3's eval will me
 | Kubernetes | Helm charts, least-privilege RBAC, NetworkPolicy, kube-prometheus-stack, rollout and ReplicaSet internals |
 | IaC | Terraform with an S3 backend, templated `user_data`, budgets as code |
 | LangGraph / LangChain | Multi-node StateGraph, `interrupt()` human-in-the-loop, Redis checkpointer, custom serde allow-list |
-| LLM safety / evals | Evidence-quoting verifier, prompt-injection fencing, fail-closed action gating (eval harness in Plan 3) |
+| LLM safety / evals | Evidence-quoting verifier, prompt-injection fencing, fail-closed action gating, live and replay eval harness |
 | LLM observability | Langfuse callback on every graph run, tagged with the incident id (live traces not yet confirmed; to do: grab a trace link) |
 | Redis | Streams + consumer groups, dedupe, ZSET deadlines, atomic claims, audit lists, AOF durability |
-| Fine-tuning | Plan 4: QLoRA small triage model served by Ollama |
+| Fine-tuning | QLoRA (Unsloth) on Qwen3-0.6B from live-harvested alerts, leakage-guarded dataset, GGUF export, Ollama serving with train/serve prompt parity checked by token count |
 | CI/CD | GitHub Actions, multi-arch buildx, GHCR, a policy-as-code RBAC check |
 | Go | Not covered (cut for speed); a Go alert receiver is a possible later add |
 
 ## 9. Resume bullets
 
-Use 3–4 of these. Swap in eval numbers after Plan 3.
+Use 3–4 of these.
 
 - Built **On-call Copilot**, an open-source Kubernetes incident copilot (Python, **LangGraph**, Gemini, Redis,
   Helm). It turns Alertmanager alerts into root-cause diagnoses that quote cluster evidence, and posts them to Discord.
@@ -171,10 +243,13 @@ Use 3–4 of these. Swap in eval numbers after Plan 3.
   the fetched evidence verbatim, and action targets must come from that evidence.
 - Shipped **$0 on-demand AWS infrastructure** with Terraform: k3s on EC2, SSM-only access, secrets from Parameter
   Store, budgets, and a self-terminate guard. Deployed live and verified end to end.
-- *(After Plan 3)* Measured diagnosis accuracy on a 10-fault chaos catalog: **X % category accuracy, Y % evidence
-  precision**, with a CI replay gate that blocks regressions.
-- *(After Plan 4)* Fine-tuned a ~0.5B triage model with **QLoRA**, served by Ollama. It reaches **X %** of the big
-  model's triage accuracy at **Y×** lower latency.
+- Measured diagnosis accuracy on a 10-fault chaos catalog (30 live runs, demo app): **93 % category accuracy, 80 %
+  action accuracy, 100 % evidence precision**, with a CI replay gate on those metrics (passing in CI). The eval caught three bugs and a
+  reliability gap; fixing them cut failed runs from 8/30 to 0 and doubled action accuracy (40 % → 80 %).
+- Fine-tuned **Qwen3-0.6B with QLoRA** on alerts harvested from live chaos runs, served on CPU by in-cluster
+  **Ollama** in 1 GiB. On 30 held-out demo alerts it triaged **29/30 vs Gemini's 24/30** at 0.55 s p50 and $0,
+  and shipped as the default triage with automatic fallback to Gemini. *(Say "demo alerts": the alert text is
+  templated, so this is not a generalisation claim.)*
 
 ## 10. Portfolio blurb
 
@@ -184,7 +259,7 @@ Use 3–4 of these. Swap in eval numbers after Plan 3.
 > for $0.
 >
 > *Links:* GitHub repo · demo video *(todo)* · Discord screenshots *(todo)* · Langfuse trace *(todo)* ·
-> eval report *(Plan 3)*
+> [eval report](../eval/REPORT.md)
 
 ## 11. Interview talking points
 
@@ -196,6 +271,13 @@ Use 3–4 of these. Swap in eval numbers after Plan 3.
   - the Redis modules didn't load (a Helm `command` vs `args` override);
   - the exec'd CLI was OOM-killed inside the pod's memory limit;
   - ReplicaSet reuse broke the rollback recency check, so it switched to the Deployment's Progressing condition time.
+- **Fine-tuning that held up in serving:** val accuracy was 1.0, but Ollama answered in markdown. A token count
+  (347 served vs 343 trained) traced it to the `think:false` flag changing the prompt. Other finds: Ollama had
+  quietly used the GPU, which would have inflated CPU latency, and the 4096-token context OOM-killed the pod
+  until it was capped at 1024.
+- **Honest eval design:** a leakage guard keeps held-out alerts out of training. Provider errors are kept
+  separate from model misses, so a Gemini 429 can't bias the ship decision. The published table says the
+  alerts are templated.
 - **Cost engineering:** an on-demand instance that terminates itself, budgets as code, and about $0.09/hour.
 - **Trade-off:** one service instead of microservices, because it ships faster and is easier to debug, and its
   scaling needs don't justify splitting it.
@@ -203,12 +285,12 @@ Use 3–4 of these. Swap in eval numbers after Plan 3.
 ## 12. Roadmap
 
 - **Plan 3, eval:**
-  - First, a hardening task: checkpoint TTL in Redis (it must land before the chaos CronJob runs), a terminal-status
-    overwrite guard, a log line when the bot fails to start, smoke-script trap fixes, and check-rbac gaps.
-  - Then: the 10-fault catalog, a chaos CronJob, `eval/live.py` using the claim and resume path, a replay CI gate,
-    and a published REPORT.
-- **Plan 4, fine-tune:** QLoRA on ~0.5B, GGUF Q4 served by Ollama as the default triage step, with a measured
-  comparison against Gemini.
+  - Done: hardening, the 10-fault catalog, scoring, the live harness, the replay CI gate, the chaos CronJob and the published REPORT.
+  - Left: the `dependency_down` and `resource_exhaustion` action misses.
+- **Plan 4, fine-tune:**
+  - Done: harvest, dataset, training, Ollama serving, comparison (ship: yes) and the live k3d checks.
+  - Left: optionally publish the GGUF to Hugging Face (needs the owner's OK),
+    which would also let AWS use it (AWS installs keep Gemini triage until then); add an `unknown` class for non-demo alerts.
 - **Presentation:** a demo video, Discord screenshots, public Langfuse trace links, and a portfolio entry.
 
 ## 13. Changelog
@@ -218,6 +300,9 @@ Use 3–4 of these. Swap in eval numbers after Plan 3.
 | 2026-12-17 | Design spec approved; Plan 1 started |
 | 2026-12-21 | Plan 1 live on AWS (3/3 faults diagnosed and verified); merged to `main` |
 | 2026-12-22 | Plan 2 merged: fix-with-approval, live on k3d with real Discord approvals; 89 tests |
+| 2026-12-22 | Plan 3 started: hardening, demo fault switches, ten-fault catalog and eval scoring |
+| 2026-12-23 | Plan 3 eval published: 30 live runs on k3d, category 0.933, action 0.80, evidence precision 1.0; thresholds and replay gate set |
+| 2026-12-24 | Plan 4: QLoRA Qwen3-0.6B triage 29/30 vs Gemini 24/30 on held-out demo alerts; shipped as default triage on in-cluster Ollama with Gemini fallback; 227 tests |
 
 ---
 
