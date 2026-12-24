@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "54ef125a25bda659",
+    "alertname": "etcdDatabaseHighFragmentationRatio",
+    "namespace": "payments",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "payments",
+      "instance": "10.42.0.12:9100",
+      "job": "node-exporter",
+      "alertname": "etcdDatabaseHighFragmentationRatio"
+    },
+    "annotations": {
+      "description": "etcd cluster \"node-exporter\": database size in use on instance 10.42.0.12:9100 is 26.14% of the actual allocated disk space, please run defragmentation (e.g. etcdctl defrag) to retrieve the unused fragmented disk space.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcddatabasehighfragmentationratio",
+      "summary": "etcd database size in use is less than 50% of the actual allocated storage."
+    },
+    "starts_at": "2026-12-30T19:28:34.528Z"
+  }
+}

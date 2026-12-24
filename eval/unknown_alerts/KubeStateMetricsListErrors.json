@@ -1,0 +1,20 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "9e7769b10f4205b4",
+    "alertname": "KubeStateMetricsListErrors",
+    "namespace": "default",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "default",
+      "alertname": "KubeStateMetricsListErrors"
+    },
+    "annotations": {
+      "description": "kube-state-metrics is experiencing errors at an elevated rate in list operations. This is likely causing it to not be able to expose metrics about Kubernetes objects correctly or at all.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricslisterrors",
+      "summary": "kube-state-metrics is experiencing errors in list operations."
+    },
+    "starts_at": "2026-12-29T01:19:03.363Z"
+  }
+}

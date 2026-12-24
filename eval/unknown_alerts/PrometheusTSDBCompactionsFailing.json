@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "4de2f8ad4cb59aa7",
+    "alertname": "PrometheusTSDBCompactionsFailing",
+    "namespace": "web",
+    "pod": "checkout-3f45067838-bkdnc",
+    "labels": {
+      "severity": "warning",
+      "namespace": "web",
+      "pod": "checkout-3f45067838-bkdnc",
+      "alertname": "PrometheusTSDBCompactionsFailing"
+    },
+    "annotations": {
+      "description": "Prometheus web/checkout-3f45067838-bkdnc has detected 63.34 compaction failures over the last 3h.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheustsdbcompactionsfailing",
+      "summary": "Prometheus has issues compacting blocks."
+    },
+    "starts_at": "2026-12-02T02:50:11.647Z"
+  }
+}

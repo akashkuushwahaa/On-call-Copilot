@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "fd4bd030679a44dd",
+    "alertname": "PrometheusScrapeBodySizeLimitHit",
+    "namespace": "default",
+    "pod": "auth-8f837aaa8e-9lhjh",
+    "labels": {
+      "severity": "warning",
+      "namespace": "default",
+      "pod": "auth-8f837aaa8e-9lhjh",
+      "alertname": "PrometheusScrapeBodySizeLimitHit"
+    },
+    "annotations": {
+      "description": "Prometheus default/auth-8f837aaa8e-9lhjh has failed 35.41 scrapes in the last 5m because some targets exceeded the configured body_size_limit.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusscrapebodysizelimithit",
+      "summary": "Prometheus has dropped some targets that exceeded body size limit."
+    },
+    "starts_at": "2026-12-07T22:41:27.726Z"
+  }
+}

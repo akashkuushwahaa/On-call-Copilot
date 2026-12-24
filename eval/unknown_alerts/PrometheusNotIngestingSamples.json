@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "bfdefc1586ce03f9",
+    "alertname": "PrometheusNotIngestingSamples",
+    "namespace": "default",
+    "pod": "auth-2f097a997e-gsb4z",
+    "labels": {
+      "severity": "warning",
+      "namespace": "default",
+      "pod": "auth-2f097a997e-gsb4z",
+      "alertname": "PrometheusNotIngestingSamples"
+    },
+    "annotations": {
+      "description": "Prometheus default/auth-2f097a997e-gsb4z is not ingesting samples.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusnotingestingsamples",
+      "summary": "Prometheus is not ingesting samples."
+    },
+    "starts_at": "2026-12-06T02:36:42.617Z"
+  }
+}

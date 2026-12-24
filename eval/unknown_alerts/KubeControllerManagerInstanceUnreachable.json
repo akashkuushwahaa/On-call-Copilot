@@ -1,0 +1,20 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "892f902bd23f0824",
+    "alertname": "KubeControllerManagerInstanceUnreachable",
+    "namespace": "default",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "default",
+      "alertname": "KubeControllerManagerInstanceUnreachable"
+    },
+    "annotations": {
+      "description": "A KubeControllerManager instance has been unreachable for more than 15 minutes.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubecontrollermanagerinstanceunreachable",
+      "summary": "KubeControllerManager instance is unreachable."
+    },
+    "starts_at": "2026-12-04T14:25:11.475Z"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "a6a3a4506513270e",
+    "alertname": "KubeControllerManagerDown",
+    "namespace": "monitoring",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "monitoring",
+      "alertname": "KubeControllerManagerDown"
+    },
+    "annotations": {
+      "description": "KubeControllerManager has disappeared from Prometheus target discovery.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubecontrollermanagerdown",
+      "summary": "Target disappeared from Prometheus target discovery."
+    },
+    "starts_at": "2026-12-08T11:58:12.279Z"
+  }
+}

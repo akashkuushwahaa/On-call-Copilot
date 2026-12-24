@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "5d7cfed1b40de56d",
+    "alertname": "etcdHighFsyncDurations",
+    "namespace": "web",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "web",
+      "instance": "10.42.1.7:10250",
+      "job": "apiserver",
+      "alertname": "etcdHighFsyncDurations"
+    },
+    "annotations": {
+      "description": "etcd cluster \"apiserver\": 99th percentile fsync durations are 23.91s on etcd instance 10.42.1.7:10250.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighfsyncdurations",
+      "summary": "etcd cluster 99th percentile fsync durations are too high."
+    },
+    "starts_at": "2026-12-06T14:25:46.433Z"
+  }
+}

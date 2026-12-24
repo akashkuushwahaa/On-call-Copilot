@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "03edb92009758340",
+    "alertname": "PrometheusSDRefreshFailure",
+    "namespace": "web",
+    "pod": "cache-283120344c-krgmb",
+    "labels": {
+      "severity": "warning",
+      "namespace": "web",
+      "mechanism": "mechanism-7",
+      "pod": "cache-283120344c-krgmb",
+      "alertname": "PrometheusSDRefreshFailure"
+    },
+    "annotations": {
+      "description": "Prometheus web/cache-283120344c-krgmb has failed to refresh SD with mechanism mechanism-7.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheussdrefreshfailure",
+      "summary": "Failed Prometheus SD refresh."
+    },
+    "starts_at": "2026-12-13T10:47:49.243Z"
+  }
+}

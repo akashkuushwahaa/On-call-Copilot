@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "f26149edbe4c5ce6",
+    "alertname": "PrometheusNotConnectedToAlertmanagers",
+    "namespace": "web",
+    "pod": "api-7ac1aecc72-4l49n",
+    "labels": {
+      "severity": "warning",
+      "namespace": "web",
+      "pod": "api-7ac1aecc72-4l49n",
+      "alertname": "PrometheusNotConnectedToAlertmanagers"
+    },
+    "annotations": {
+      "description": "Prometheus web/api-7ac1aecc72-4l49n is not connected to any Alertmanagers.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusnotconnectedtoalertmanagers",
+      "summary": "Prometheus is not connected to any Alertmanagers."
+    },
+    "starts_at": "2026-12-20T22:52:23.246Z"
+  }
+}

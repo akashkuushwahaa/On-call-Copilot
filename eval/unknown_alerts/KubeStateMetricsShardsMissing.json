@@ -1,0 +1,20 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "95e761d17731af10",
+    "alertname": "KubeStateMetricsShardsMissing",
+    "namespace": "payments",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "payments",
+      "alertname": "KubeStateMetricsShardsMissing"
+    },
+    "annotations": {
+      "description": "kube-state-metrics shards are missing, some Kubernetes objects are not being exposed.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricsshardsmissing",
+      "summary": "kube-state-metrics shards are missing."
+    },
+    "starts_at": "2026-12-16T14:47:31.823Z"
+  }
+}

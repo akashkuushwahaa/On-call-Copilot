@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "6a34b37178e10e70",
+    "alertname": "etcdMembersDown",
+    "namespace": "default",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "default",
+      "job": "kubelet",
+      "alertname": "etcdMembersDown"
+    },
+    "annotations": {
+      "description": "etcd cluster \"kubelet\": members are down (35.02).",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdmembersdown",
+      "summary": "etcd cluster members are down."
+    },
+    "starts_at": "2026-12-09T11:43:40.648Z"
+  }
+}

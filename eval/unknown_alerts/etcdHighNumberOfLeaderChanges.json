@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "82ce786f6fad7936",
+    "alertname": "etcdHighNumberOfLeaderChanges",
+    "namespace": "monitoring",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "monitoring",
+      "job": "kubelet",
+      "alertname": "etcdHighNumberOfLeaderChanges"
+    },
+    "annotations": {
+      "description": "etcd cluster \"kubelet\": 32.24 leader changes within the last 15 minutes. Frequent elections may be a sign of insufficient resources, high network latency, or disruptions by other components and should be investigated.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighnumberofleaderchanges",
+      "summary": "etcd cluster has high number of leader changes."
+    },
+    "starts_at": "2026-12-14T05:01:33.139Z"
+  }
+}

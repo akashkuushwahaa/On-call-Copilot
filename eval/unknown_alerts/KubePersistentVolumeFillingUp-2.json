@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "0fd630f1f29d0da9",
+    "alertname": "KubePersistentVolumeFillingUp",
+    "namespace": "web",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "web",
+      "persistentvolumeclaim": "persistentvolumeclaim-2",
+      "alertname": "KubePersistentVolumeFillingUp"
+    },
+    "annotations": {
+      "description": "The PersistentVolume claimed by persistentvolumeclaim-2 in Namespace web  is only 58.13% free.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumefillingup",
+      "summary": "PersistentVolume is filling up."
+    },
+    "starts_at": "2026-12-29T23:32:32.625Z"
+  }
+}

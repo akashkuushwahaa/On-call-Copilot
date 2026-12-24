@@ -1,0 +1,20 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "8c38fb2918f135d2",
+    "alertname": "KubeSchedulerInstanceUnreachable",
+    "namespace": "kube-system",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "kube-system",
+      "alertname": "KubeSchedulerInstanceUnreachable"
+    },
+    "annotations": {
+      "description": "A KubeScheduler instance has been unreachable for more than 15 minutes.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeschedulerinstanceunreachable",
+      "summary": "KubeScheduler instance is unreachable."
+    },
+    "starts_at": "2026-12-19T12:17:15.267Z"
+  }
+}

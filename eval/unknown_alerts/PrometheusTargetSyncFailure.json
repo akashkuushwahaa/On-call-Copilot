@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "d874bc797e736d5f",
+    "alertname": "PrometheusTargetSyncFailure",
+    "namespace": "kube-system",
+    "pod": "worker-471ee18b7c-5j2jw",
+    "labels": {
+      "severity": "critical",
+      "namespace": "kube-system",
+      "pod": "worker-471ee18b7c-5j2jw",
+      "alertname": "PrometheusTargetSyncFailure"
+    },
+    "annotations": {
+      "description": "38.87 targets in Prometheus kube-system/worker-471ee18b7c-5j2jw have failed to sync because invalid configuration was supplied.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheustargetsyncfailure",
+      "summary": "Prometheus has failed to sync targets."
+    },
+    "starts_at": "2026-12-23T21:12:25.508Z"
+  }
+}

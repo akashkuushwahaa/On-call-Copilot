@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "e02f9a72e9d625c9",
+    "alertname": "etcdInsufficientMembers",
+    "namespace": "monitoring",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "monitoring",
+      "job": "node-exporter",
+      "alertname": "etcdInsufficientMembers"
+    },
+    "annotations": {
+      "description": "etcd cluster \"node-exporter\": insufficient members (94.13).",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdinsufficientmembers",
+      "summary": "etcd cluster has insufficient number of members."
+    },
+    "starts_at": "2026-12-20T21:16:05.848Z"
+  }
+}

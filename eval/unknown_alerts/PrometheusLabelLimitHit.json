@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "66934036d17e4497",
+    "alertname": "PrometheusLabelLimitHit",
+    "namespace": "default",
+    "pod": "cache-4a1d8e5388-wv42h",
+    "labels": {
+      "severity": "warning",
+      "namespace": "default",
+      "pod": "cache-4a1d8e5388-wv42h",
+      "alertname": "PrometheusLabelLimitHit"
+    },
+    "annotations": {
+      "description": "Prometheus default/cache-4a1d8e5388-wv42h has dropped 74.25 targets because some samples exceeded the configured label_limit, label_name_length_limit or label_value_length_limit.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheuslabellimithit",
+      "summary": "Prometheus has dropped targets because some scrape configs have exceeded the labels limit."
+    },
+    "starts_at": "2026-12-12T21:36:02.213Z"
+  }
+}

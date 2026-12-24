@@ -1,0 +1,23 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "6aa8b9e0231b3e14",
+    "alertname": "PrometheusRemoteStorageFailures",
+    "namespace": "kube-system",
+    "pod": "checkout-0170e15f93-kr4rj",
+    "labels": {
+      "severity": "critical",
+      "namespace": "kube-system",
+      "pod": "checkout-0170e15f93-kr4rj",
+      "remote_name": "remote_name-9",
+      "url": "url-9",
+      "alertname": "PrometheusRemoteStorageFailures"
+    },
+    "annotations": {
+      "description": "Prometheus kube-system/checkout-0170e15f93-kr4rj failed to send 13.04% of the samples to remote_name-9:url-9",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusremotestoragefailures",
+      "summary": "Prometheus fails to send samples to remote storage."
+    },
+    "starts_at": "2026-12-23T05:55:19.101Z"
+  }
+}

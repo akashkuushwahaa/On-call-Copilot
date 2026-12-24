@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "f8f659ac44ce4ab3",
+    "alertname": "etcdDatabaseQuotaLowSpace",
+    "namespace": "monitoring",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "monitoring",
+      "instance": "10.42.0.12:9100",
+      "job": "node-exporter",
+      "alertname": "etcdDatabaseQuotaLowSpace"
+    },
+    "annotations": {
+      "description": "etcd cluster \"node-exporter\": database size exceeds the defined quota on etcd instance 10.42.0.12:9100, please defrag or increase the quota as the writes to etcd will be disabled when it is full.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcddatabasequotalowspace",
+      "summary": "etcd cluster database is running full."
+    },
+    "starts_at": "2026-12-25T03:34:46.748Z"
+  }
+}

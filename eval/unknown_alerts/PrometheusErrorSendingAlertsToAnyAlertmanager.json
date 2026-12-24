@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "e25a7605aec6f024",
+    "alertname": "PrometheusErrorSendingAlertsToAnyAlertmanager",
+    "namespace": "kube-system",
+    "pod": "cache-10c236d178-656kp",
+    "labels": {
+      "severity": "critical",
+      "namespace": "kube-system",
+      "pod": "cache-10c236d178-656kp",
+      "alertname": "PrometheusErrorSendingAlertsToAnyAlertmanager"
+    },
+    "annotations": {
+      "description": "38.66% minimum errors while sending alerts from Prometheus kube-system/cache-10c236d178-656kp to any Alertmanager.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheuserrorsendingalertstoanyalertmanager",
+      "summary": "Prometheus encounters more than 3% errors sending alerts to any Alertmanager."
+    },
+    "starts_at": "2026-12-18T20:01:50.400Z"
+  }
+}

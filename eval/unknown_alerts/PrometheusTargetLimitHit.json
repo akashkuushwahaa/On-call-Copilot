@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "04d2be09a0b55864",
+    "alertname": "PrometheusTargetLimitHit",
+    "namespace": "kube-system",
+    "pod": "cache-c9d0acbfa1-cw8nq",
+    "labels": {
+      "severity": "warning",
+      "namespace": "kube-system",
+      "pod": "cache-c9d0acbfa1-cw8nq",
+      "alertname": "PrometheusTargetLimitHit"
+    },
+    "annotations": {
+      "description": "Prometheus kube-system/cache-c9d0acbfa1-cw8nq has dropped 63.00 targets because the number of targets exceeded the configured target_limit.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheustargetlimithit",
+      "summary": "Prometheus has dropped targets because some scrape configs have exceeded the targets limit."
+    },
+    "starts_at": "2026-12-03T12:34:59.796Z"
+  }
+}

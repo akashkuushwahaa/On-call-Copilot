@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "8f6f915fe21b37ca",
+    "alertname": "PrometheusOutOfOrderTimestamps",
+    "namespace": "web",
+    "pod": "orders-880720c27b-tlrs4",
+    "labels": {
+      "severity": "warning",
+      "namespace": "web",
+      "pod": "orders-880720c27b-tlrs4",
+      "alertname": "PrometheusOutOfOrderTimestamps"
+    },
+    "annotations": {
+      "description": "Prometheus web/orders-880720c27b-tlrs4 is dropping 6.63 samples/s with timestamps arriving out of order.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusoutofordertimestamps",
+      "summary": "Prometheus drops samples with out-of-order timestamps."
+    },
+    "starts_at": "2026-12-06T06:35:36.473Z"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "64950dc210a25b19",
+    "alertname": "etcdHighNumberOfFailedGRPCRequests",
+    "namespace": "payments",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "payments",
+      "grpc_method": "grpc_method-2",
+      "instance": "192.168.1.20:2379",
+      "job": "apiserver",
+      "alertname": "etcdHighNumberOfFailedGRPCRequests"
+    },
+    "annotations": {
+      "description": "etcd cluster \"apiserver\": 39.63% of requests for grpc_method-2 failed on etcd instance 192.168.1.20:2379.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighnumberoffailedgrpcrequests",
+      "summary": "etcd cluster has high number of failed grpc requests."
+    },
+    "starts_at": "2026-12-19T12:04:41.340Z"
+  }
+}

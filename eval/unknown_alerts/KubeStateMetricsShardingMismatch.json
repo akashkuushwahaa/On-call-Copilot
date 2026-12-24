@@ -1,0 +1,20 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "881ed162ae2eb154",
+    "alertname": "KubeStateMetricsShardingMismatch",
+    "namespace": "kube-system",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "kube-system",
+      "alertname": "KubeStateMetricsShardingMismatch"
+    },
+    "annotations": {
+      "description": "kube-state-metrics pods are running with different --total-shards configuration, some Kubernetes objects may be exposed multiple times or not exposed at all.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricsshardingmismatch",
+      "summary": "kube-state-metrics sharding is misconfigured."
+    },
+    "starts_at": "2026-12-25T16:14:44.004Z"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "76f4251e491961a1",
+    "alertname": "etcdExcessiveDatabaseGrowth",
+    "namespace": "default",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "default",
+      "instance": "192.168.1.20:2379",
+      "job": "apiserver",
+      "alertname": "etcdExcessiveDatabaseGrowth"
+    },
+    "annotations": {
+      "description": "etcd cluster \"apiserver\": Predicting running out of disk space in the next four hours, based on write observations within the past four hours on etcd instance 192.168.1.20:2379, please check as it might be disruptive.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdexcessivedatabasegrowth",
+      "summary": "etcd cluster database growing very fast."
+    },
+    "starts_at": "2026-12-26T16:15:03.913Z"
+  }
+}

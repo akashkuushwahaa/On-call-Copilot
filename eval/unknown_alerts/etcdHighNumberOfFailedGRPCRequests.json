@@ -1,0 +1,23 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "c0301b2153158ce4",
+    "alertname": "etcdHighNumberOfFailedGRPCRequests",
+    "namespace": "kube-system",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "kube-system",
+      "grpc_method": "grpc_method-7",
+      "instance": "10.42.1.7:10250",
+      "job": "apiserver",
+      "alertname": "etcdHighNumberOfFailedGRPCRequests"
+    },
+    "annotations": {
+      "description": "etcd cluster \"apiserver\": 34.49% of requests for grpc_method-7 failed on etcd instance 10.42.1.7:10250.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighnumberoffailedgrpcrequests",
+      "summary": "etcd cluster has high number of failed grpc requests."
+    },
+    "starts_at": "2026-12-01T02:04:39.172Z"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "54348156f637a468",
+    "alertname": "PrometheusScrapeSampleLimitHit",
+    "namespace": "default",
+    "pod": "orders-0ae60a68f9-xchkb",
+    "labels": {
+      "severity": "warning",
+      "namespace": "default",
+      "pod": "orders-0ae60a68f9-xchkb",
+      "alertname": "PrometheusScrapeSampleLimitHit"
+    },
+    "annotations": {
+      "description": "Prometheus default/orders-0ae60a68f9-xchkb has failed 97.29 scrapes in the last 5m because some targets exceeded the configured sample_limit.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusscrapesamplelimithit",
+      "summary": "Prometheus has failed scrapes that have exceeded the configured sample limit."
+    },
+    "starts_at": "2026-12-19T02:26:15.174Z"
+  }
+}

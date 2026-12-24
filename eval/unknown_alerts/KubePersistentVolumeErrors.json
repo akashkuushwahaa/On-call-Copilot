@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "6f03675a1600a35a",
+    "alertname": "KubePersistentVolumeErrors",
+    "namespace": "default",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "default",
+      "persistentvolume": "persistentvolume-6",
+      "phase": "phase-9",
+      "alertname": "KubePersistentVolumeErrors"
+    },
+    "annotations": {
+      "description": "The persistent volume persistentvolume-6  has status phase-9.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumeerrors",
+      "summary": "PersistentVolume is having issues with provisioning."
+    },
+    "starts_at": "2026-12-02T20:44:02.648Z"
+  }
+}

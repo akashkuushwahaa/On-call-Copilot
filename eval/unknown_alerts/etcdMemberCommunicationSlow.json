@@ -1,0 +1,23 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "de962a6da4fd57c5",
+    "alertname": "etcdMemberCommunicationSlow",
+    "namespace": "web",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "web",
+      "To": "To-4",
+      "instance": "192.168.1.20:2379",
+      "job": "kube-state-metrics",
+      "alertname": "etcdMemberCommunicationSlow"
+    },
+    "annotations": {
+      "description": "etcd cluster \"kube-state-metrics\": member communication with To-4 is taking 29.33s on etcd instance 192.168.1.20:2379.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdmembercommunicationslow",
+      "summary": "etcd cluster member communication is slow."
+    },
+    "starts_at": "2026-12-07T21:19:24.485Z"
+  }
+}

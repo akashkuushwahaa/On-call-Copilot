@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "7bb1d1244d039b72",
+    "alertname": "etcdNoLeader",
+    "namespace": "monitoring",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "monitoring",
+      "instance": "192.168.1.20:2379",
+      "job": "kube-state-metrics",
+      "alertname": "etcdNoLeader"
+    },
+    "annotations": {
+      "description": "etcd cluster \"kube-state-metrics\": member 192.168.1.20:2379 has no leader.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdnoleader",
+      "summary": "etcd cluster has no leader."
+    },
+    "starts_at": "2026-12-12T20:44:18.476Z"
+  }
+}

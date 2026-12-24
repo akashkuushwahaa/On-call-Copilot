@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "def88334e647cb8f",
+    "alertname": "PrometheusErrorSendingAlertsToSomeAlertmanagers",
+    "namespace": "kube-system",
+    "pod": "orders-2a0d242895-f68wz",
+    "labels": {
+      "severity": "warning",
+      "namespace": "kube-system",
+      "alertmanager": "alertmanager-3",
+      "pod": "orders-2a0d242895-f68wz",
+      "alertname": "PrometheusErrorSendingAlertsToSomeAlertmanagers"
+    },
+    "annotations": {
+      "description": "78.22% of alerts sent by Prometheus kube-system/orders-2a0d242895-f68wz to Alertmanager alertmanager-3 were affected by errors.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheuserrorsendingalertstosomealertmanagers",
+      "summary": "More than 1% of alerts sent by Prometheus to a specific Alertmanager were affected by errors."
+    },
+    "starts_at": "2026-12-23T16:47:49.853Z"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "02f4b342742a8063",
+    "alertname": "PrometheusRuleFailures",
+    "namespace": "monitoring",
+    "pod": "worker-2e9b10b61f-w4d6c",
+    "labels": {
+      "severity": "critical",
+      "namespace": "monitoring",
+      "pod": "worker-2e9b10b61f-w4d6c",
+      "alertname": "PrometheusRuleFailures"
+    },
+    "annotations": {
+      "description": "Prometheus monitoring/worker-2e9b10b61f-w4d6c has failed to evaluate 34.58 rules in the last 5m.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusrulefailures",
+      "summary": "Prometheus is failing rule evaluations."
+    },
+    "starts_at": "2026-12-07T01:10:01.130Z"
+  }
+}

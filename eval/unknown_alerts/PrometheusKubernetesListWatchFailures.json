@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "2587be6b5c9bcf35",
+    "alertname": "PrometheusKubernetesListWatchFailures",
+    "namespace": "kube-system",
+    "pod": "auth-4551df7711-mk5gb",
+    "labels": {
+      "severity": "warning",
+      "namespace": "kube-system",
+      "pod": "auth-4551df7711-mk5gb",
+      "alertname": "PrometheusKubernetesListWatchFailures"
+    },
+    "annotations": {
+      "description": "Kubernetes service discovery of Prometheus kube-system/auth-4551df7711-mk5gb is experiencing 69.32 failures with LIST/WATCH requests to the Kubernetes API in the last 5 minutes.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheuskuberneteslistwatchfailures",
+      "summary": "Requests in Kubernetes SD are failing."
+    },
+    "starts_at": "2026-12-27T06:14:08.248Z"
+  }
+}

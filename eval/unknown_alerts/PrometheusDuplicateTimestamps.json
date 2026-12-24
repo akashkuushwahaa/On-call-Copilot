@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "f0ce583505c6af07",
+    "alertname": "PrometheusDuplicateTimestamps",
+    "namespace": "monitoring",
+    "pod": "checkout-b997df7a0b-w95kn",
+    "labels": {
+      "severity": "warning",
+      "namespace": "monitoring",
+      "pod": "checkout-b997df7a0b-w95kn",
+      "alertname": "PrometheusDuplicateTimestamps"
+    },
+    "annotations": {
+      "description": "Prometheus monitoring/checkout-b997df7a0b-w95kn is dropping 46.71 samples/s with different values but duplicated timestamp.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusduplicatetimestamps",
+      "summary": "Prometheus is dropping samples with duplicate timestamps."
+    },
+    "starts_at": "2026-12-18T05:59:36.253Z"
+  }
+}

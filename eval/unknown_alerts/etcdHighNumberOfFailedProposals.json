@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "1a09a84047d7df79",
+    "alertname": "etcdHighNumberOfFailedProposals",
+    "namespace": "web",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "web",
+      "instance": "10.42.1.7:10250",
+      "job": "apiserver",
+      "alertname": "etcdHighNumberOfFailedProposals"
+    },
+    "annotations": {
+      "description": "etcd cluster \"apiserver\": 6.11 proposal failures within the last 30 minutes on etcd instance 10.42.1.7:10250.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighnumberoffailedproposals",
+      "summary": "etcd cluster has high number of proposal failures."
+    },
+    "starts_at": "2026-12-03T09:35:09.913Z"
+  }
+}

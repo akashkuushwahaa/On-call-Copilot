@@ -1,0 +1,23 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "6c18d982d1dcec53",
+    "alertname": "PrometheusRemoteWriteDesiredShards",
+    "namespace": "payments",
+    "pod": "orders-51557b684f-f7j6d",
+    "labels": {
+      "severity": "warning",
+      "namespace": "payments",
+      "pod": "orders-51557b684f-f7j6d",
+      "remote_name": "remote_name-5",
+      "url": "url-3",
+      "alertname": "PrometheusRemoteWriteDesiredShards"
+    },
+    "annotations": {
+      "description": "Prometheus payments/orders-51557b684f-f7j6d remote write desired shards calculation wants to run 85.11 shards for queue remote_name-5:url-3, which is more than the max of 67.92.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusremotewritedesiredshards",
+      "summary": "Prometheus remote write desired shards calculation wants to run more than configured max shards."
+    },
+    "starts_at": "2026-12-07T10:33:56.891Z"
+  }
+}

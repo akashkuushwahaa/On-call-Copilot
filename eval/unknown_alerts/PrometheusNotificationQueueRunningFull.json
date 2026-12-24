@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "d3bf6d016bae4b5b",
+    "alertname": "PrometheusNotificationQueueRunningFull",
+    "namespace": "kube-system",
+    "pod": "worker-f3d038c58d-cz7w5",
+    "labels": {
+      "severity": "warning",
+      "namespace": "kube-system",
+      "pod": "worker-f3d038c58d-cz7w5",
+      "alertname": "PrometheusNotificationQueueRunningFull"
+    },
+    "annotations": {
+      "description": "Alert notification queue of Prometheus kube-system/worker-f3d038c58d-cz7w5 is running full.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusnotificationqueuerunningfull",
+      "summary": "Prometheus alert notification queue predicted to run full in less than 30m."
+    },
+    "starts_at": "2026-12-26T16:31:10.900Z"
+  }
+}

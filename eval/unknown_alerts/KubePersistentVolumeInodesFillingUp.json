@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "dbc496cb8e81973e",
+    "alertname": "KubePersistentVolumeInodesFillingUp",
+    "namespace": "payments",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "payments",
+      "persistentvolumeclaim": "persistentvolumeclaim-1",
+      "alertname": "KubePersistentVolumeInodesFillingUp"
+    },
+    "annotations": {
+      "description": "Based on recent sampling, the PersistentVolume claimed by persistentvolumeclaim-1 in Namespace payments  is expected to run out of inodes within four days. Currently 14.18% of its inodes are free.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumeinodesfillingup",
+      "summary": "PersistentVolumeInodes are filling up."
+    },
+    "starts_at": "2026-12-03T07:34:31.088Z"
+  }
+}

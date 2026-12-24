@@ -1,0 +1,22 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "94db5f8f1319d424",
+    "alertname": "etcdHighCommitDurations",
+    "namespace": "web",
+    "pod": null,
+    "labels": {
+      "severity": "warning",
+      "namespace": "web",
+      "instance": "10.42.1.7:10250",
+      "job": "kubelet",
+      "alertname": "etcdHighCommitDurations"
+    },
+    "annotations": {
+      "description": "etcd cluster \"kubelet\": 99th percentile commit durations 9.94s on etcd instance 10.42.1.7:10250.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighcommitdurations",
+      "summary": "etcd cluster 99th percentile commit durations are too high."
+    },
+    "starts_at": "2026-12-11T11:23:07.392Z"
+  }
+}

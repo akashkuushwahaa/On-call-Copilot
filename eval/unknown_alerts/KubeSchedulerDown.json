@@ -1,0 +1,20 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "923a736994e3bf91",
+    "alertname": "KubeSchedulerDown",
+    "namespace": "kube-system",
+    "pod": null,
+    "labels": {
+      "severity": "critical",
+      "namespace": "kube-system",
+      "alertname": "KubeSchedulerDown"
+    },
+    "annotations": {
+      "description": "KubeScheduler has disappeared from Prometheus target discovery.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeschedulerdown",
+      "summary": "Target disappeared from Prometheus target discovery."
+    },
+    "starts_at": "2026-12-06T02:57:00.898Z"
+  }
+}

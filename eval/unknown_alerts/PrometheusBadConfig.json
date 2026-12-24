@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "ca02135e92b1d3f2",
+    "alertname": "PrometheusBadConfig",
+    "namespace": "kube-system",
+    "pod": "auth-c147579182-m8p8d",
+    "labels": {
+      "severity": "critical",
+      "namespace": "kube-system",
+      "pod": "auth-c147579182-m8p8d",
+      "alertname": "PrometheusBadConfig"
+    },
+    "annotations": {
+      "description": "Prometheus kube-system/auth-c147579182-m8p8d has failed to reload its configuration.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusbadconfig",
+      "summary": "Failed Prometheus configuration reload."
+    },
+    "starts_at": "2026-12-28T17:48:37.114Z"
+  }
+}

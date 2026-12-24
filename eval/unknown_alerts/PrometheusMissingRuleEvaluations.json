@@ -1,0 +1,21 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "3451d0135675f6ad",
+    "alertname": "PrometheusMissingRuleEvaluations",
+    "namespace": "kube-system",
+    "pod": "orders-850044bf7e-98mhj",
+    "labels": {
+      "severity": "warning",
+      "namespace": "kube-system",
+      "pod": "orders-850044bf7e-98mhj",
+      "alertname": "PrometheusMissingRuleEvaluations"
+    },
+    "annotations": {
+      "description": "Prometheus kube-system/orders-850044bf7e-98mhj has missed 48.78 rule group evaluations in the last 5m.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusmissingruleevaluations",
+      "summary": "Prometheus is missing rule evaluations due to slow rule group evaluation."
+    },
+    "starts_at": "2026-12-10T18:40:46.557Z"
+  }
+}
