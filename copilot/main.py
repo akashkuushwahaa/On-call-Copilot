@@ -119,6 +119,8 @@ def build_runtime(s: Settings) -> Runtime:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = Settings.from_env()
+    if not s.webhook_token:
+        log.warning("WEBHOOK_TOKEN unset: rejecting all alerts")
     rt = build_runtime(s)
     app.state.settings, app.state.redis = s, rt.r
     stop = threading.Event()

@@ -24,6 +24,6 @@ def client(fake_redis):
     app.state.settings = Settings(
         redis_url="redis://unused", discord_token=None, discord_channel_id=None,
         llm_model="m", triage_model="m", watch_namespaces=(),
-        evidence_budget_chars=12000, dedupe_ttl_s=3600,
+        evidence_budget_chars=12000, dedupe_ttl_s=3600, webhook_token="t0ken",
     )
-    return TestClient(app)
+    return TestClient(app, headers={"Authorization": "Bearer t0ken"})

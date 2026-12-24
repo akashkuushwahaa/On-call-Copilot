@@ -1,3 +1,5 @@
+import asyncio
+import hmac
 import logging
 
 import redis
@@ -41,6 +43,10 @@ def enqueue(r: redis.Redis, alert: Alert, ttl_s: int) -> bool:
 @router.post("/alerts")
 async def post_alerts(request: Request) -> dict:
     s, r = request.app.state.settings, request.app.state.redis
+    auth, want = request.headers.get("authorization", ""), f"Bearer {s.webhook_token}"
+    # bytes: compare_digest raises on non-ASCII str
+    if not s.webhook_token or not hmac.compare_digest(auth.encode(), want.encode()):
+        raise HTTPException(401, "missing or invalid bearer token")
     try:
         payload = await request.json()
     except ValueError:
@@ -48,7 +54,9 @@ async def post_alerts(request: Request) -> dict:
     if not isinstance(payload, dict) or not isinstance(payload.get("alerts"), list):
         raise HTTPException(400, "body must be an object with an 'alerts' list")
     alerts = parse_alertmanager(payload, s.watch_namespaces)
-    return {"queued": sum(enqueue(r, a, s.dedupe_ttl_s) for a in alerts)}
+    # off the event loop: a slow Redis must not stall /healthz
+    queued = await asyncio.to_thread(lambda: sum(enqueue(r, a, s.dedupe_ttl_s) for a in alerts))
+    return {"queued": queued}
 
 
 @router.get("/healthz")

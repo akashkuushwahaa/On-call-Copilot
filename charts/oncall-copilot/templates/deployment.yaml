@@ -4,6 +4,7 @@ metadata:
   name: oncall-copilot
 spec:
   replicas: 1
+  strategy: {type: Recreate}  # one worker on the alert stream at a time
   selector:
     matchLabels:
       app: oncall-copilot
@@ -43,7 +44,7 @@ spec:
               valueFrom:
                 secretKeyRef: {name: oncall-copilot-secrets, key: {{ $k }}}
             {{- end }}
-            {{- range $k := list "DISCORD_APPROVER_ROLE_ID" "LANGFUSE_PUBLIC_KEY" "LANGFUSE_SECRET_KEY" "LANGFUSE_HOST" }}
+            {{- range $k := list "WEBHOOK_TOKEN" "DISCORD_APPROVER_ROLE_ID" "LANGFUSE_PUBLIC_KEY" "LANGFUSE_SECRET_KEY" "LANGFUSE_HOST" }}
             - name: {{ $k }}
               valueFrom:
                 secretKeyRef: {name: oncall-copilot-secrets, key: {{ $k }}, optional: true}

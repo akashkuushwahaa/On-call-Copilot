@@ -68,7 +68,8 @@ cp .env.example .env   # .env is gitignored; never commit it
 
 Fill in `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` and `GOOGLE_API_KEY`. `DISCORD_APPROVER_ROLE_ID` (see
 [Approver role setup](#approver-role-setup)) and the `LANGFUSE_*` keys are optional. `scripts/install-stack.sh` reads only these keys from the file (last occurrence wins, surrounding
-quotes are stripped) and stores them in Secret `oncall-copilot-secrets` in namespace `copilot`.
+quotes are stripped) and stores them in Secret `oncall-copilot-secrets` in namespace `copilot`. It also generates
+`WEBHOOK_TOKEN` itself (see [Security model](#security-model)); you don't set it in `.env`.
 
 ### 2. Bring the stack up
 
@@ -373,6 +374,10 @@ k3d, 2026-12-22 (AWS was not run for plan 2):
 
 ### Security model
 
+- The alert webhook (`POST /alerts`) requires `Authorization: Bearer <WEBHOOK_TOKEN>`; with no token set, every
+  request gets 401. `install-stack.sh` generates the token once, stores it in Secret `oncall-copilot-webhook`
+  (`monitoring`, mounted into Alertmanager) and as `WEBHOOK_TOKEN` in `oncall-copilot-secrets` (`copilot`).
+  A manual `helm` install has to create both.
 - Writes happen only in `actions.namespaces` (default `demo`). The same value feeds `WRITE_NAMESPACES` and the
   per-namespace Role, so code and RBAC can't drift. An empty list refuses every action (fail closed).
 - RBAC: cluster-wide it is read-only (`get/list/watch`). Per allowed namespace, Role `oncall-copilot-write` adds

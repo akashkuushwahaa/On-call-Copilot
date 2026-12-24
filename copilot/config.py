@@ -20,6 +20,7 @@ class Settings:
     recheck_timeout_s: int = 600
     action_cooldown_s: int = 900
     approver_role_id: str | None = None
+    webhook_token: str = ""  # empty = every alert rejected
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -45,4 +46,5 @@ class Settings:
             recheck_timeout_s=int(e.get("RECHECK_TIMEOUT_S", "600")),
             action_cooldown_s=int(e.get("ACTION_COOLDOWN_S", "900")),
             approver_role_id=role,
+            webhook_token=e.get("WEBHOOK_TOKEN", ""),
         )

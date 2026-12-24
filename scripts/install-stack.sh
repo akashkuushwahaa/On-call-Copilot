@@ -41,6 +41,17 @@ for key in $REQUIRED_KEYS; do
 done
 [ -z "$missing" ] || { echo "missing or blank in $ENV_FILE:$missing" >&2; exit 1; }
 
+echo "==> secret oncall-copilot-webhook into monitoring"
+# Alertmanager's bearer token for the copilot; reused on re-runs. Never echoed or passed as an argument.
+k create namespace monitoring --dry-run=client -o yaml | k apply -f -
+token="$(k -n monitoring get secret oncall-copilot-webhook --ignore-not-found -o jsonpath='{.data.token}' | base64 -d)"
+[ -n "$token" ] || token="$(openssl rand -hex 32)"
+clean_env="$(mktemp)"  # mode 0600, outside the repo
+trap 'rm -f "$clean_env"' EXIT
+printf 'token=%s\n' "$token" > "$clean_env"
+k -n monitoring create secret generic oncall-copilot-webhook --from-env-file="$clean_env" \
+  --dry-run=client -o yaml | k apply -f -
+
 echo "==> kube-prometheus-stack ${KPS_VERSION} into monitoring"
 helm upgrade --install kube-prometheus-stack kube-prometheus-stack \
   --repo https://prometheus-community.github.io/helm-charts --version "$KPS_VERSION" \
@@ -50,9 +61,8 @@ k wait --for=condition=Established crd/prometheusrules.monitoring.coreos.com --t
 echo "==> secret oncall-copilot-secrets into copilot"
 k create namespace copilot --dry-run=client -o yaml | k apply -f -
 k create namespace demo --dry-run=client -o yaml | k apply -f -  # write Role lives here; must exist before the copilot chart
-clean_env="$(mktemp)"  # mode 0600, outside the repo
-trap 'rm -f "$clean_env"' EXIT
 clean_secrets > "$clean_env"
+printf 'WEBHOOK_TOKEN=%s\n' "$token" >> "$clean_env"
 k -n copilot create secret generic oncall-copilot-secrets --from-env-file="$clean_env" \
   --dry-run=client -o yaml | k apply -f -
 rm -f "$clean_env"
@@ -61,6 +71,9 @@ echo "==> oncall-copilot into copilot"
 # Re-run: a changed secret only takes effect on a restart. First install needs none.
 existed=0
 k -n copilot get deploy/oncall-copilot >/dev/null 2>&1 && existed=1
+# helm can't switch a live RollingUpdate Deployment to Recreate (the defaulted rollingUpdate field stays).
+[ "$existed" = 0 ] || k -n copilot patch deploy/oncall-copilot --type=merge \
+  -p '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}'
 helm upgrade --install oncall-copilot charts/oncall-copilot -n copilot \
   --set image.repository="${IMAGE_PREFIX}oncall-copilot" --set image.tag="$TAG" \
   ${OLLAMA_ENABLED:+--set ollama.enabled=$OLLAMA_ENABLED} --wait --timeout 5m

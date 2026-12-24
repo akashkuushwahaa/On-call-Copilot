@@ -1,3 +1,5 @@
+import dataclasses
+
 import fakeredis
 
 from copilot.intake import enqueue, parse_alertmanager
@@ -51,3 +53,17 @@ def test_xadd_failure_releases_dedupe_key(monkeypatch):
     except RuntimeError:
         pass
     assert r.exists("dedupe:a1") == 0
+
+
+def test_alerts_requires_bearer(client):
+    del client.headers["Authorization"]
+    assert client.post("/alerts", json=PAYLOAD).status_code == 401
+    for bad in ("Bearer wrong", "t0ken", b"Bearer \xff"):
+        assert client.post("/alerts", json=PAYLOAD, headers={"Authorization": bad}).status_code == 401
+    assert client.app.state.redis.xlen("alerts") == 0
+    assert client.post("/alerts", json=PAYLOAD, headers={"Authorization": "Bearer t0ken"}).json() == {"queued": 2}
+
+
+def test_alerts_rejects_all_when_token_unset(client):
+    client.app.state.settings = dataclasses.replace(client.app.state.settings, webhook_token="")
+    assert client.post("/alerts", json=PAYLOAD, headers={"Authorization": "Bearer "}).status_code == 401

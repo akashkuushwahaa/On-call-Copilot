@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.skipif(not shutil.which("helm"), reason="helm not installed")
 
@@ -31,3 +32,22 @@ def test_ollama_enabled_renders_server_and_copilot_env():
     out = "\n---".join(docs)
     assert '{name: TRIAGE_MODEL, value: "ollama:oncall-triage:0.6b"}' in out
     assert '{name: OLLAMA_HOST, value: "http://oncall-copilot-ollama:11434"}' in out
+
+
+def test_chart_copilot_strategy_recreate():
+    deploy = next(d for d in yaml.safe_load_all(render())
+                  if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "oncall-copilot")
+    assert deploy["spec"]["strategy"]["type"] == "Recreate"
+    env = {e["name"]: e for e in deploy["spec"]["template"]["spec"]["containers"][0]["env"]}
+    assert env["WEBHOOK_TOKEN"]["valueFrom"]["secretKeyRef"] == {
+        "name": "oncall-copilot-secrets", "key": "WEBHOOK_TOKEN", "optional": True}
+
+
+def test_kps_values_webhook_auth():
+    values = yaml.safe_load((CHART.parents[1] / "deploy" / "kube-prometheus-values.yaml").read_text(encoding="utf-8"))
+    am = values["alertmanager"]
+    assert "oncall-copilot-webhook" in am["alertmanagerSpec"]["secrets"]
+    receiver = next(r for r in am["config"]["receivers"] if r["name"] == "copilot")
+    auth = receiver["webhook_configs"][0]["http_config"]["authorization"]
+    assert auth["type"] == "Bearer"
+    assert auth["credentials_file"] == "/etc/alertmanager/secrets/oncall-copilot-webhook/token"
