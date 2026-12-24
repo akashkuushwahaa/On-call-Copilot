@@ -1,6 +1,6 @@
 """Compare triage models on the held-out eval alerts (spec §8.4) and decide whether the fine-tuned one ships.
 Usage: python -m eval.triage_compare --models ft=ollama:oncall-triage:0.6b,big=google_genai:gemini-3.5-flash-lite,\\
-base=ollama:qwen3:0.6b,ft1.7=ollama:oncall-triage:1.7b [--out DIR]
+base=ollama:qwen3:0.6b,ft1.7=ollama:oncall-triage:1.7b [--out DIR] [--alerts eval/unknown_alerts]
 ft and big decide the ship line; other labels are context rows. Re-run with the same --out to resume: rows
 already answered are reused, errored and not-run ones retried."""
 import argparse
@@ -140,10 +140,12 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--models", required=True, help="label=model,...: ft vs big (Gemini) decides shipping; other labels are context")
     p.add_argument("--out", help="results dir (default eval/triage/<date>); reuse it to resume")
+    p.add_argument("--alerts", default="eval/recordings",
+                   help="dir of {fault, alert} files (default eval/recordings; eval/unknown_alerts for the unknown set)")
     args = p.parse_args(argv)
     specs = dict(m.split("=", 1) for m in args.models.split(","))
     models = {label: make_llm(m) for label, m in specs.items()}  # fail on a bad spec before any call
-    alerts = load_alerts()
+    alerts = load_alerts(ROOT / args.alerts)  # relative to the repo root
     date = _iso(Clock.now())[:10]
     out = Path(args.out) if args.out else ROOT / "eval" / "triage" / date
     out.mkdir(parents=True, exist_ok=True)
@@ -170,7 +172,7 @@ def main(argv=None) -> int:
               f"- Host CPU: {platform.processor() or platform.machine()}",
               f"- Ollama: {_ollama_version()}",
               *(f"- {label}: `{m}`" for label, m in specs.items()),
-              f"- Alerts: {len(alerts)} held-out recordings",
+              f"- Alerts: {len(alerts)} from {args.alerts}",
               "", ""]
     md = "\n".join(header) + render(stats)
     if (notes := out / "notes.md").exists():  # facts about this run only

@@ -21,6 +21,13 @@ uv pip install -r finetune/requirements.txt
 Stop the k3d cluster first to free RAM (`k3d cluster stop <name>`, on Windows).
 The data comes from `uv run python -m finetune.dataset` (`finetune/data/{train,val}.jsonl`).
 
+The `unknown` class (60 examples, like each demo fault) is built from alerts the demo never fires: the default
+alerting rules of kube-prometheus-stack 96.5.0, rendered offline with `helm template` and kept in
+`finetune/data/upstream_rules.json` (159 rules, 19 groups). `finetune/unknown_alerts.py` fills their Go templates
+with plausible labels and values. Whole rule groups are held out: groups sorted by name, every 5th one goes to
+`eval/unknown_alerts/` (written by `uv run python -m finetune.unknown_alerts`), and `build()` raises if a held-out
+alertname appears in training. Score that set with `python -m eval.triage_compare --alerts eval/unknown_alerts ...`.
+
 ```bash
 python finetune/train.py --base unsloth/Qwen3-0.6B --name qwen3-0.6b
 python finetune/train.py --base unsloth/Qwen3-1.7B --name qwen3-1.7b   # reference

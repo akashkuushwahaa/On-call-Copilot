@@ -1,0 +1,23 @@
+{
+  "fault": "unknown",
+  "alert": {
+    "fingerprint": "d23f0824128b2f33",
+    "alertname": "KubeAPIErrorBudgetBurn",
+    "namespace": "monitoring",
+    "pod": null,
+    "labels": {
+      "long": "1d",
+      "severity": "warning",
+      "short": "2h",
+      "namespace": "monitoring",
+      "cluster": "staging",
+      "alertname": "KubeAPIErrorBudgetBurn"
+    },
+    "annotations": {
+      "description": "The Kube API server is burning too much error budget on cluster staging.",
+      "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapierrorbudgetburn",
+      "summary": "The Kube API server is burning too much error budget."
+    },
+    "starts_at": "2026-12-03T09:36:28.624Z"
+  }
+}

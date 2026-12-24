@@ -1,0 +1,1922 @@
+[
+ {
+  "alert": "AlertmanagerClusterCrashlooping",
+  "annotations": {
+   "description": "{{ $value | humanizePercentage }} of Alertmanager instances within the {{$labels.job}} cluster have restarted at least 5 times in the last 10m.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerclustercrashlooping",
+   "summary": "Half or more of the Alertmanager instances within the same cluster are crashlooping."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "AlertmanagerClusterDown",
+  "annotations": {
+   "description": "{{ $value | humanizePercentage }} of Alertmanager instances within the {{$labels.job}} cluster have been up for less than half of the last 5m.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerclusterdown",
+   "summary": "Half or more of the Alertmanager instances within the same cluster are down."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "AlertmanagerClusterFailedPeers",
+  "annotations": {
+   "description": "Alertmanager {{ $labels.namespace }}/{{ $labels.pod}} has {{ $value }} failed peers in the {{$labels.job}} cluster.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerclusterfailedpeers",
+   "summary": "An Alertmanager instance has failed peers in the cluster."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "AlertmanagerClusterFailedToSendAlerts",
+  "annotations": {
+   "description": "The minimum notification failure rate to {{ $labels.integration }} sent from any instance in the {{$labels.job}} cluster is {{ $value | humanizePercentage }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerclusterfailedtosendalerts",
+   "summary": "All Alertmanager instances in a cluster failed to send notifications to a critical integration."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "AlertmanagerClusterFailedToSendAlerts",
+  "annotations": {
+   "description": "The minimum notification failure rate to {{ $labels.integration }} sent from any instance in the {{$labels.job}} cluster is {{ $value | humanizePercentage }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerclusterfailedtosendalerts",
+   "summary": "All Alertmanager instances in a cluster failed to send notifications to a non-critical integration."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "AlertmanagerConfigInconsistent",
+  "annotations": {
+   "description": "Alertmanager instances within the {{$labels.job}} cluster have different configurations.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerconfiginconsistent",
+   "summary": "Alertmanager instances within the same cluster have different configurations."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "AlertmanagerFailedReload",
+  "annotations": {
+   "description": "Configuration has failed to load for {{ $labels.namespace }}/{{ $labels.pod}}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedreload",
+   "summary": "Reloading an Alertmanager configuration has failed."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "AlertmanagerFailedToSendAlerts",
+  "annotations": {
+   "description": "Alertmanager {{ $labels.namespace }}/{{ $labels.pod}} failed to send {{ $value | humanizePercentage }} of notifications to {{ $labels.integration }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagerfailedtosendalerts",
+   "summary": "An Alertmanager instance failed to send notifications."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "AlertmanagerMembersInconsistent",
+  "annotations": {
+   "description": "Alertmanager {{ $labels.namespace }}/{{ $labels.pod}} has only found {{ $value }} members of the {{$labels.job}} cluster.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/alertmanager/alertmanagermembersinconsistent",
+   "summary": "A member of an Alertmanager cluster has not found all other cluster members."
+  },
+  "group": "alertmanager.rules",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "ConfigReloaderSidecarErrors",
+  "annotations": {
+   "description": "Errors encountered while the {{$labels.pod}} config-reloader sidecar attempts to sync config in {{$labels.namespace}} namespace.\nAs a result, configuration for service running in {{$labels.pod}} may be stale and cannot be updated anymore.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/configreloadersidecarerrors",
+   "summary": "config-reloader sidecar has not had a successful reload for 10m"
+  },
+  "group": "config-reloaders",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdDatabaseHighFragmentationRatio",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": database size in use on instance {{ $labels.instance }} is {{ $value | humanizePercentage }} of the actual allocated disk space, please run defragmentation (e.g. etcdctl defrag) to retrieve the unused fragmented disk space.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcddatabasehighfragmentationratio",
+   "summary": "etcd database size in use is less than 50% of the actual allocated storage."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdDatabaseQuotaLowSpace",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": database size exceeds the defined quota on etcd instance {{ $labels.instance }}, please defrag or increase the quota as the writes to etcd will be disabled when it is full.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcddatabasequotalowspace",
+   "summary": "etcd cluster database is running full."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "etcdExcessiveDatabaseGrowth",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": Predicting running out of disk space in the next four hours, based on write observations within the past four hours on etcd instance {{ $labels.instance }}, please check as it might be disruptive.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdexcessivedatabasegrowth",
+   "summary": "etcd cluster database growing very fast."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdGRPCRequestsSlow",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": 99th percentile of gRPC requests is {{ $value }}s on etcd instance {{ $labels.instance }} for {{ $labels.grpc_method }} method.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdgrpcrequestsslow",
+   "summary": "etcd grpc requests are slow"
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "etcdHighCommitDurations",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": 99th percentile commit durations {{ $value }}s on etcd instance {{ $labels.instance }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighcommitdurations",
+   "summary": "etcd cluster 99th percentile commit durations are too high."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdHighFsyncDurations",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": 99th percentile fsync durations are {{ $value }}s on etcd instance {{ $labels.instance }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighfsyncdurations",
+   "summary": "etcd cluster 99th percentile fsync durations are too high."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "etcdHighFsyncDurations",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": 99th percentile fsync durations are {{ $value }}s on etcd instance {{ $labels.instance }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighfsyncdurations",
+   "summary": "etcd cluster 99th percentile fsync durations are too high."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdHighNumberOfFailedGRPCRequests",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": {{ $value }}% of requests for {{ $labels.grpc_method }} failed on etcd instance {{ $labels.instance }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighnumberoffailedgrpcrequests",
+   "summary": "etcd cluster has high number of failed grpc requests."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "etcdHighNumberOfFailedGRPCRequests",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": {{ $value }}% of requests for {{ $labels.grpc_method }} failed on etcd instance {{ $labels.instance }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighnumberoffailedgrpcrequests",
+   "summary": "etcd cluster has high number of failed grpc requests."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdHighNumberOfFailedProposals",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": {{ $value }} proposal failures within the last 30 minutes on etcd instance {{ $labels.instance }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighnumberoffailedproposals",
+   "summary": "etcd cluster has high number of proposal failures."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdHighNumberOfLeaderChanges",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": {{ $value }} leader changes within the last 15 minutes. Frequent elections may be a sign of insufficient resources, high network latency, or disruptions by other components and should be investigated.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdhighnumberofleaderchanges",
+   "summary": "etcd cluster has high number of leader changes."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdInsufficientMembers",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": insufficient members ({{ $value }}).",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdinsufficientmembers",
+   "summary": "etcd cluster has insufficient number of members."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "etcdMemberCommunicationSlow",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": member communication with {{ $labels.To }} is taking {{ $value }}s on etcd instance {{ $labels.instance }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdmembercommunicationslow",
+   "summary": "etcd cluster member communication is slow."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdMembersDown",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": members are down ({{ $value }}).",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdmembersdown",
+   "summary": "etcd cluster members are down."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "etcdNoLeader",
+  "annotations": {
+   "description": "etcd cluster \"{{ $labels.job }}\": member {{ $labels.instance }} has no leader.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/etcd/etcdnoleader",
+   "summary": "etcd cluster has no leader."
+  },
+  "group": "etcd",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "InfoInhibitor",
+  "annotations": {
+   "description": "This is an alert that is used to inhibit info alerts.\nBy themselves, the info-level alerts are sometimes very noisy, but they are relevant when combined with\nother alerts.\nThis alert fires whenever there's a severity=\"info\" alert, and stops firing when another alert with a\nseverity of 'warning' or 'critical' starts firing on the same namespace.\nThis alert should be routed to a null receiver and configured to inhibit alerts with severity=\"info\".\n",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/general/infoinhibitor",
+   "summary": "Info-level alert inhibition."
+  },
+  "group": "general.rules",
+  "labels": {
+   "severity": "none"
+  }
+ },
+ {
+  "alert": "TargetDown",
+  "annotations": {
+   "description": "{{ printf \"%.4g\" $value }}% of the {{ $labels.job }}/{{ $labels.service }} targets in {{ $labels.namespace }} namespace are down.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/general/targetdown",
+   "summary": "One or more targets are unreachable."
+  },
+  "group": "general.rules",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "Watchdog",
+  "annotations": {
+   "description": "This is an alert meant to ensure that the entire alerting pipeline is functional.\nThis alert is always firing, therefore it should always be firing in Alertmanager\nand always fire against a receiver. There are integrations with various notification\nmechanisms that send a notification when this alert is not firing. For example the\n\"DeadMansSnitch\" integration in PagerDuty.\n",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/general/watchdog",
+   "summary": "An alert that should always be firing to certify that Alertmanager is working properly."
+  },
+  "group": "general.rules",
+  "labels": {
+   "severity": "none"
+  }
+ },
+ {
+  "alert": "KubeAPIErrorBudgetBurn",
+  "annotations": {
+   "description": "The Kube API server is burning too much error budget on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapierrorbudgetburn",
+   "summary": "The Kube API server is burning too much error budget."
+  },
+  "group": "kube-apiserver-slos",
+  "labels": {
+   "long": "1d",
+   "severity": "warning",
+   "short": "2h"
+  }
+ },
+ {
+  "alert": "KubeAPIErrorBudgetBurn",
+  "annotations": {
+   "description": "The Kube API server is burning too much error budget on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapierrorbudgetburn",
+   "summary": "The Kube API server is burning too much error budget."
+  },
+  "group": "kube-apiserver-slos",
+  "labels": {
+   "long": "1h",
+   "severity": "critical",
+   "short": "5m"
+  }
+ },
+ {
+  "alert": "KubeAPIErrorBudgetBurn",
+  "annotations": {
+   "description": "The Kube API server is burning too much error budget on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapierrorbudgetburn",
+   "summary": "The Kube API server is burning too much error budget."
+  },
+  "group": "kube-apiserver-slos",
+  "labels": {
+   "long": "3d",
+   "severity": "warning",
+   "short": "6h"
+  }
+ },
+ {
+  "alert": "KubeAPIErrorBudgetBurn",
+  "annotations": {
+   "description": "The Kube API server is burning too much error budget on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapierrorbudgetburn",
+   "summary": "The Kube API server is burning too much error budget."
+  },
+  "group": "kube-apiserver-slos",
+  "labels": {
+   "long": "6h",
+   "severity": "critical",
+   "short": "30m"
+  }
+ },
+ {
+  "alert": "KubeStateMetricsListErrors",
+  "annotations": {
+   "description": "kube-state-metrics is experiencing errors at an elevated rate in list operations. This is likely causing it to not be able to expose metrics about Kubernetes objects correctly or at all.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricslisterrors",
+   "summary": "kube-state-metrics is experiencing errors in list operations."
+  },
+  "group": "kube-state-metrics",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeStateMetricsShardingMismatch",
+  "annotations": {
+   "description": "kube-state-metrics pods are running with different --total-shards configuration, some Kubernetes objects may be exposed multiple times or not exposed at all.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricsshardingmismatch",
+   "summary": "kube-state-metrics sharding is misconfigured."
+  },
+  "group": "kube-state-metrics",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeStateMetricsShardsMissing",
+  "annotations": {
+   "description": "kube-state-metrics shards are missing, some Kubernetes objects are not being exposed.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricsshardsmissing",
+   "summary": "kube-state-metrics shards are missing."
+  },
+  "group": "kube-state-metrics",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeStateMetricsWatchErrors",
+  "annotations": {
+   "description": "kube-state-metrics is experiencing errors at an elevated rate in watch operations. This is likely causing it to not be able to expose metrics about Kubernetes objects correctly or at all.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kube-state-metrics/kubestatemetricswatcherrors",
+   "summary": "kube-state-metrics is experiencing errors in watch operations."
+  },
+  "group": "kube-state-metrics",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeContainerWaiting",
+  "annotations": {
+   "description": "pod/{{ $labels.pod }} in namespace {{ $labels.namespace }} on container {{ $labels.container}} has been in waiting state for longer than 1 hour. (reason: \"{{ $labels.reason }}\") on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubecontainerwaiting",
+   "summary": "Pod container waiting longer than 1 hour"
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeDaemonSetMisScheduled",
+  "annotations": {
+   "description": "{{ $value }} Pods of DaemonSet {{ $labels.namespace }}/{{ $labels.daemonset }} are running where they are not supposed to run on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubedaemonsetmisscheduled",
+   "summary": "DaemonSet pods are misscheduled."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeDaemonSetNotScheduled",
+  "annotations": {
+   "description": "{{ $value }} Pods of DaemonSet {{ $labels.namespace }}/{{ $labels.daemonset }} are not scheduled on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubedaemonsetnotscheduled",
+   "summary": "DaemonSet pods are not scheduled."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeDaemonSetRolloutStuck",
+  "annotations": {
+   "description": "DaemonSet {{ $labels.namespace }}/{{ $labels.daemonset }} has not finished or progressed for at least 15m on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubedaemonsetrolloutstuck",
+   "summary": "DaemonSet rollout is stuck."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeDeploymentGenerationMismatch",
+  "annotations": {
+   "description": "Deployment generation for {{ $labels.namespace }}/{{ $labels.deployment }} does not match, this indicates that the Deployment has failed but has not been rolled back on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubedeploymentgenerationmismatch",
+   "summary": "Deployment generation mismatch due to possible roll-back"
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeDeploymentReplicasMismatch",
+  "annotations": {
+   "description": "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has not matched the expected number of replicas for longer than 15 minutes on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubedeploymentreplicasmismatch",
+   "summary": "Deployment has not matched the expected number of replicas."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeDeploymentRolloutStuck",
+  "annotations": {
+   "description": "Rollout of deployment {{ $labels.namespace }}/{{ $labels.deployment }} is not progressing for longer than 15 minutes on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubedeploymentrolloutstuck",
+   "summary": "Deployment rollout is not progressing."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeHpaMaxedOut",
+  "annotations": {
+   "description": "HPA {{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler  }} has been running at max replicas for longer than 15 minutes on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubehpamaxedout",
+   "summary": "HPA is running at max replicas"
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeHpaReplicasMismatch",
+  "annotations": {
+   "description": "HPA {{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler  }} has not matched the desired number of replicas for longer than 15 minutes on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubehpareplicasmismatch",
+   "summary": "HPA has not matched desired number of replicas."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeJobFailed",
+  "annotations": {
+   "description": "Job {{ $labels.namespace }}/{{ $labels.job_name }} failed to complete. Removing failed job after investigation should clear this alert on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed",
+   "summary": "Job failed to complete."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeJobNotCompleted",
+  "annotations": {
+   "description": "Job {{ $labels.namespace }}/{{ $labels.job_name }} is taking more than {{ \"43200\" | humanizeDuration }} to complete on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobnotcompleted",
+   "summary": "Job did not complete in time"
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubePdbNotEnoughHealthyPods",
+  "annotations": {
+   "description": "PDB {{ $labels.cluster }}/{{ $labels.namespace }}/{{ $labels.poddisruptionbudget }} expects {{ $value }} more healthy pods. The desired number of healthy pods has not been met for at least 15m.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepdbnotenoughhealthypods",
+   "summary": "PDB does not have enough healthy pods."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubePodCrashLooping",
+  "annotations": {
+   "description": "Pod {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) is in waiting state (reason: \"CrashLoopBackOff\") on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodcrashlooping",
+   "summary": "Pod is crash looping."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubePodNotReady",
+  "annotations": {
+   "description": "Pod {{ $labels.namespace }}/{{ $labels.pod }} has been in a non-ready state for longer than 15 minutes on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodnotready",
+   "summary": "Pod has been in a non-ready state for more than 15 minutes."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeStatefulSetGenerationMismatch",
+  "annotations": {
+   "description": "StatefulSet generation for {{ $labels.namespace }}/{{ $labels.statefulset }} does not match, this indicates that the StatefulSet has failed but has not been rolled back on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubestatefulsetgenerationmismatch",
+   "summary": "StatefulSet generation mismatch due to possible roll-back"
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeStatefulSetReplicasMismatch",
+  "annotations": {
+   "description": "StatefulSet {{ $labels.namespace }}/{{ $labels.statefulset }} has not matched the expected number of replicas for longer than 15 minutes on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubestatefulsetreplicasmismatch",
+   "summary": "StatefulSet has not matched the expected number of replicas."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeStatefulSetUpdateNotRolledOut",
+  "annotations": {
+   "description": "StatefulSet {{ $labels.namespace }}/{{ $labels.statefulset }} update has not been rolled out on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubestatefulsetupdatenotrolledout",
+   "summary": "StatefulSet update has not been rolled out."
+  },
+  "group": "kubernetes-apps",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "CPUThrottlingHigh",
+  "annotations": {
+   "description": "{{ $value | humanizePercentage }} throttling of CPU in namespace {{ $labels.namespace }} for container {{ $labels.container }} in pod {{ $labels.pod }} on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/cputhrottlinghigh",
+   "summary": "Processes experience elevated CPU throttling."
+  },
+  "group": "kubernetes-resources",
+  "labels": {
+   "severity": "info"
+  }
+ },
+ {
+  "alert": "KubeCPUOvercommit",
+  "annotations": {
+   "description": "Cluster {{ $labels.cluster }} has overcommitted CPU resource requests for Pods by {{ printf \"%.2f\" $value }} CPU shares and cannot tolerate node failure.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubecpuovercommit",
+   "summary": "Cluster has overcommitted CPU resource requests."
+  },
+  "group": "kubernetes-resources",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeCPUQuotaOvercommit",
+  "annotations": {
+   "description": "Cluster {{ $labels.cluster }} has overcommitted CPU resource requests for Namespaces.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubecpuquotaovercommit",
+   "summary": "Cluster has overcommitted CPU resource requests."
+  },
+  "group": "kubernetes-resources",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeMemoryOvercommit",
+  "annotations": {
+   "description": "Cluster {{ $labels.cluster }} has overcommitted memory resource requests for Pods by {{ $value | humanize }} bytes and cannot tolerate node failure.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubememoryovercommit",
+   "summary": "Cluster has overcommitted memory resource requests."
+  },
+  "group": "kubernetes-resources",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeMemoryQuotaOvercommit",
+  "annotations": {
+   "description": "Cluster {{ $labels.cluster }} has overcommitted memory resource requests for Namespaces.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubememoryquotaovercommit",
+   "summary": "Cluster has overcommitted memory resource requests."
+  },
+  "group": "kubernetes-resources",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeQuotaAlmostFull",
+  "annotations": {
+   "description": "Namespace {{ $labels.namespace }} is using {{ $value | humanizePercentage }} of its {{ $labels.resource }} quota on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubequotaalmostfull",
+   "summary": "Namespace quota is going to be full."
+  },
+  "group": "kubernetes-resources",
+  "labels": {
+   "severity": "info"
+  }
+ },
+ {
+  "alert": "KubeQuotaExceeded",
+  "annotations": {
+   "description": "Namespace {{ $labels.namespace }} is using {{ $value | humanizePercentage }} of its {{ $labels.resource }} quota on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubequotaexceeded",
+   "summary": "Namespace quota has exceeded the limits."
+  },
+  "group": "kubernetes-resources",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeQuotaFullyUsed",
+  "annotations": {
+   "description": "Namespace {{ $labels.namespace }} is using {{ $value | humanizePercentage }} of its {{ $labels.resource }} quota on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubequotafullyused",
+   "summary": "Namespace quota is fully used."
+  },
+  "group": "kubernetes-resources",
+  "labels": {
+   "severity": "info"
+  }
+ },
+ {
+  "alert": "KubePersistentVolumeErrors",
+  "annotations": {
+   "description": "The persistent volume {{ $labels.persistentvolume }} {{ with $labels.cluster -}} on Cluster {{ . }} {{- end }} has status {{ $labels.phase }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumeerrors",
+   "summary": "PersistentVolume is having issues with provisioning."
+  },
+  "group": "kubernetes-storage",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubePersistentVolumeFillingUp",
+  "annotations": {
+   "description": "Based on recent sampling, the PersistentVolume claimed by {{ $labels.persistentvolumeclaim }} in Namespace {{ $labels.namespace }} {{ with $labels.cluster -}} on Cluster {{ . }} {{- end }} is expected to fill up within four days. Currently {{ $value | humanizePercentage }} is available.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumefillingup",
+   "summary": "PersistentVolume is filling up."
+  },
+  "group": "kubernetes-storage",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubePersistentVolumeFillingUp",
+  "annotations": {
+   "description": "The PersistentVolume claimed by {{ $labels.persistentvolumeclaim }} in Namespace {{ $labels.namespace }} {{ with $labels.cluster -}} on Cluster {{ . }} {{- end }} is only {{ $value | humanizePercentage }} free.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumefillingup",
+   "summary": "PersistentVolume is filling up."
+  },
+  "group": "kubernetes-storage",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubePersistentVolumeInodesFillingUp",
+  "annotations": {
+   "description": "Based on recent sampling, the PersistentVolume claimed by {{ $labels.persistentvolumeclaim }} in Namespace {{ $labels.namespace }} {{ with $labels.cluster -}} on Cluster {{ . }} {{- end }} is expected to run out of inodes within four days. Currently {{ $value | humanizePercentage }} of its inodes are free.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumeinodesfillingup",
+   "summary": "PersistentVolumeInodes are filling up."
+  },
+  "group": "kubernetes-storage",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubePersistentVolumeInodesFillingUp",
+  "annotations": {
+   "description": "The PersistentVolume claimed by {{ $labels.persistentvolumeclaim }} in Namespace {{ $labels.namespace }} {{ with $labels.cluster -}} on Cluster {{ . }} {{- end }} only has {{ $value | humanizePercentage }} free inodes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumeinodesfillingup",
+   "summary": "PersistentVolumeInodes are filling up."
+  },
+  "group": "kubernetes-storage",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeClientErrors",
+  "annotations": {
+   "description": "Kubernetes API server client '{{ $labels.job }}/{{ $labels.instance }}' is experiencing {{ $value | humanizePercentage }} errors on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeclienterrors",
+   "summary": "Kubernetes API server client is experiencing errors."
+  },
+  "group": "kubernetes-system",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeVersionMismatch",
+  "annotations": {
+   "description": "There are {{ $value }} different semantic versions of Kubernetes components running on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeversionmismatch",
+   "summary": "Different semantic versions of Kubernetes components running."
+  },
+  "group": "kubernetes-system",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeAPIDown",
+  "annotations": {
+   "description": "KubeAPI has disappeared from Prometheus target discovery.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapidown",
+   "summary": "Target disappeared from Prometheus target discovery."
+  },
+  "group": "kubernetes-system-apiserver",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeAPIInstanceUnreachable",
+  "annotations": {
+   "description": "A KubeAPI instance has been unreachable for more than 15 minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapiinstanceunreachable",
+   "summary": "KubeAPI instance is unreachable."
+  },
+  "group": "kubernetes-system-apiserver",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeAPITerminatedRequests",
+  "annotations": {
+   "description": "The kubernetes apiserver has terminated {{ $value | humanizePercentage }} of its incoming requests on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapiterminatedrequests",
+   "summary": "The kubernetes apiserver has terminated {{ $value | humanizePercentage }} of its incoming requests."
+  },
+  "group": "kubernetes-system-apiserver",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeAggregatedAPIDown",
+  "annotations": {
+   "description": "Kubernetes aggregated API {{ $labels.name }}/{{ $labels.namespace }} has been only {{ $value | humanize }}% available over the last 10m on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeaggregatedapidown",
+   "summary": "Kubernetes aggregated API is down."
+  },
+  "group": "kubernetes-system-apiserver",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeAggregatedAPIErrors",
+  "annotations": {
+   "description": "Kubernetes aggregated API {{ $labels.instance }}/{{ $labels.name }} has reported {{ $labels.reason }} errors on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeaggregatedapierrors",
+   "summary": "Kubernetes aggregated API has reported errors."
+  },
+  "group": "kubernetes-system-apiserver",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeClientCertificateExpiration",
+  "annotations": {
+   "description": "A client certificate used to authenticate to kubernetes apiserver is expiring in less than 24.0 hours on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeclientcertificateexpiration",
+   "summary": "Client certificate is about to expire."
+  },
+  "group": "kubernetes-system-apiserver",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeClientCertificateExpiration",
+  "annotations": {
+   "description": "A client certificate used to authenticate to kubernetes apiserver is expiring in less than 7.0 days on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeclientcertificateexpiration",
+   "summary": "Client certificate is about to expire."
+  },
+  "group": "kubernetes-system-apiserver",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeControllerManagerDown",
+  "annotations": {
+   "description": "KubeControllerManager has disappeared from Prometheus target discovery.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubecontrollermanagerdown",
+   "summary": "Target disappeared from Prometheus target discovery."
+  },
+  "group": "kubernetes-system-controller-manager",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeControllerManagerInstanceUnreachable",
+  "annotations": {
+   "description": "A KubeControllerManager instance has been unreachable for more than 15 minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubecontrollermanagerinstanceunreachable",
+   "summary": "KubeControllerManager instance is unreachable."
+  },
+  "group": "kubernetes-system-controller-manager",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeProxyDown",
+  "annotations": {
+   "description": "KubeProxy has disappeared from Prometheus target discovery.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeproxydown",
+   "summary": "Target disappeared from Prometheus target discovery."
+  },
+  "group": "kubernetes-system-kube-proxy",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeProxyInstanceUnreachable",
+  "annotations": {
+   "description": "A KubeProxy instance has been unreachable for more than 15 minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeproxyinstanceunreachable",
+   "summary": "KubeProxy instance is unreachable."
+  },
+  "group": "kubernetes-system-kube-proxy",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeNodeEviction",
+  "annotations": {
+   "description": "Node {{ $labels.node }} on {{ $labels.cluster }} is evicting Pods due to {{ $labels.eviction_signal }}.  Eviction occurs when eviction thresholds are crossed, typically caused by Pods exceeding RAM/ephemeral-storage limits.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubenodeeviction",
+   "summary": "Node is evicting pods."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "info"
+  }
+ },
+ {
+  "alert": "KubeNodeNotReady",
+  "annotations": {
+   "description": "{{ $labels.node }} has been unready for more than 15 minutes on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubenodenotready",
+   "summary": "Node is not ready."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeNodePressure",
+  "annotations": {
+   "description": "{{ $labels.node }} on cluster {{ $labels.cluster }} has active Condition {{ $labels.condition }}. This is caused by resource usage exceeding eviction thresholds.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubenodepressure",
+   "summary": "Node has as active Condition."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "info"
+  }
+ },
+ {
+  "alert": "KubeNodeReadinessFlapping",
+  "annotations": {
+   "description": "The readiness status of node {{ $labels.node }} has changed {{ $value }} times in the last 15 minutes on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubenodereadinessflapping",
+   "summary": "Node readiness status is flapping."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeNodeUnreachable",
+  "annotations": {
+   "description": "{{ $labels.node }} is unreachable and some workloads may be rescheduled on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubenodeunreachable",
+   "summary": "Node is unreachable."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeletClientCertificateExpiration",
+  "annotations": {
+   "description": "Client certificate for Kubelet on node {{ $labels.node }} expires in {{ $value | humanizeDuration }} on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletclientcertificateexpiration",
+   "summary": "Kubelet client certificate is about to expire."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeletClientCertificateExpiration",
+  "annotations": {
+   "description": "Client certificate for Kubelet on node {{ $labels.node }} expires in {{ $value | humanizeDuration }} on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletclientcertificateexpiration",
+   "summary": "Kubelet client certificate is about to expire."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeletClientCertificateRenewalErrors",
+  "annotations": {
+   "description": "Kubelet on node {{ $labels.node }} has failed to renew its client certificate ({{ $value | humanize }} errors in the last 5 minutes) on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletclientcertificaterenewalerrors",
+   "summary": "Kubelet has failed to renew its client certificate."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeletDown",
+  "annotations": {
+   "description": "Kubelet has disappeared from Prometheus target discovery on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletdown",
+   "summary": "Target disappeared from Prometheus target discovery."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeletInstanceUnreachable",
+  "annotations": {
+   "description": "A Kubelet instance has been unreachable for more than 15 minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletinstanceunreachable",
+   "summary": "Kubelet instance is unreachable."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeletPlegDurationHigh",
+  "annotations": {
+   "description": "The Kubelet Pod Lifecycle Event Generator has a 99th percentile duration of {{ $value }} seconds on node {{ $labels.node }} on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletplegdurationhigh",
+   "summary": "Kubelet Pod Lifecycle Event Generator is taking too long to relist."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeletPodStartUpLatencyHigh",
+  "annotations": {
+   "description": "Kubelet Pod startup 99th percentile latency is {{ $value }} seconds on node {{ $labels.node }} on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletpodstartuplatencyhigh",
+   "summary": "Kubelet Pod startup latency is too high."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeletServerCertificateExpiration",
+  "annotations": {
+   "description": "Server certificate for Kubelet on node {{ $labels.node }} expires in {{ $value | humanizeDuration }} on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletservercertificateexpiration",
+   "summary": "Kubelet server certificate is about to expire."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeletServerCertificateExpiration",
+  "annotations": {
+   "description": "Server certificate for Kubelet on node {{ $labels.node }} expires in {{ $value | humanizeDuration }} on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletservercertificateexpiration",
+   "summary": "Kubelet server certificate is about to expire."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeletServerCertificateRenewalErrors",
+  "annotations": {
+   "description": "Kubelet on node {{ $labels.node }} has failed to renew its server certificate ({{ $value | humanize }} errors in the last 5 minutes) on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeletservercertificaterenewalerrors",
+   "summary": "Kubelet has failed to renew its server certificate."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "KubeletTooManyPods",
+  "annotations": {
+   "description": "Kubelet '{{ $labels.node }}' is running at {{ $value | humanizePercentage }} of its Pod capacity on cluster {{ $labels.cluster }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubelettoomanypods",
+   "summary": "Kubelet is running at capacity."
+  },
+  "group": "kubernetes-system-kubelet",
+  "labels": {
+   "severity": "info"
+  }
+ },
+ {
+  "alert": "KubeSchedulerDown",
+  "annotations": {
+   "description": "KubeScheduler has disappeared from Prometheus target discovery.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeschedulerdown",
+   "summary": "Target disappeared from Prometheus target discovery."
+  },
+  "group": "kubernetes-system-scheduler",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "KubeSchedulerInstanceUnreachable",
+  "annotations": {
+   "description": "A KubeScheduler instance has been unreachable for more than 15 minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeschedulerinstanceunreachable",
+   "summary": "KubeScheduler instance is unreachable."
+  },
+  "group": "kubernetes-system-scheduler",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeBondingDegraded",
+  "annotations": {
+   "description": "Bonding interface {{ $labels.master }} on {{ $labels.instance }} is in degraded state due to one or more slave failures.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodebondingdegraded",
+   "summary": "Bonding interface is degraded."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeCPUHighUsage",
+  "annotations": {
+   "description": "CPU usage at {{ $labels.instance }} has been above 90% for the last 15 minutes, is currently at {{ printf \"%.2f\" $value }}%.\n",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodecpuhighusage",
+   "summary": "High CPU usage."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "info"
+  }
+ },
+ {
+  "alert": "NodeClockNotSynchronising",
+  "annotations": {
+   "description": "Clock at {{ $labels.instance }} is not synchronising. Ensure NTP is configured on this host.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodeclocknotsynchronising",
+   "summary": "Clock not synchronising."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeClockSkewDetected",
+  "annotations": {
+   "description": "Clock at {{ $labels.instance }} is out of sync by more than 0.05s. Ensure NTP is configured correctly on this host.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodeclockskewdetected",
+   "summary": "Clock skew detected."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeDiskIOSaturation",
+  "annotations": {
+   "description": "Disk IO queue (aqu-sq) is high on {{ $labels.device }} at {{ $labels.instance }}, has been above 10 for the last 30 minutes, is currently at {{ printf \"%.2f\" $value }}.\nThis symptom might indicate disk saturation.\n",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodediskiosaturation",
+   "summary": "Disk IO queue is high."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeFileDescriptorLimit",
+  "annotations": {
+   "description": "File descriptors limit at {{ $labels.instance }} is currently at {{ printf \"%.2f\" $value }}%.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefiledescriptorlimit",
+   "summary": "Kernel is predicted to exhaust file descriptors limit soon."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "NodeFileDescriptorLimit",
+  "annotations": {
+   "description": "File descriptors limit at {{ $labels.instance }} is currently at {{ printf \"%.2f\" $value }}%.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefiledescriptorlimit",
+   "summary": "Kernel is predicted to exhaust file descriptors limit soon."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeFilesystemAlmostOutOfFiles",
+  "annotations": {
+   "description": "Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf \"%.2f\" $value }}% available inodes left.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemalmostoutoffiles",
+   "summary": "Filesystem has less than 3% inodes left."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "NodeFilesystemAlmostOutOfFiles",
+  "annotations": {
+   "description": "Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf \"%.2f\" $value }}% available inodes left.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemalmostoutoffiles",
+   "summary": "Filesystem has less than 5% inodes left."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeFilesystemAlmostOutOfSpace",
+  "annotations": {
+   "description": "Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf \"%.2f\" $value }}% available space left.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemalmostoutofspace",
+   "summary": "Filesystem has less than 3% space left."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "NodeFilesystemAlmostOutOfSpace",
+  "annotations": {
+   "description": "Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf \"%.2f\" $value }}% available space left.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemalmostoutofspace",
+   "summary": "Filesystem has less than 5% space left."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeFilesystemFilesFillingUp",
+  "annotations": {
+   "description": "Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf \"%.2f\" $value }}% available inodes left and is filling up fast.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemfilesfillingup",
+   "summary": "Filesystem is predicted to run out of inodes within the next 4 hours."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "NodeFilesystemFilesFillingUp",
+  "annotations": {
+   "description": "Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf \"%.2f\" $value }}% available inodes left and is filling up.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemfilesfillingup",
+   "summary": "Filesystem is predicted to run out of inodes within the next 24 hours."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeFilesystemSpaceFillingUp",
+  "annotations": {
+   "description": "Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf \"%.2f\" $value }}% available space left and is filling up fast.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemspacefillingup",
+   "summary": "Filesystem is predicted to run out of space within the next 4 hours."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "NodeFilesystemSpaceFillingUp",
+  "annotations": {
+   "description": "Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf \"%.2f\" $value }}% available space left and is filling up.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodefilesystemspacefillingup",
+   "summary": "Filesystem is predicted to run out of space within the next 24 hours."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeHighNumberConntrackEntriesUsed",
+  "annotations": {
+   "description": "{{ $labels.instance }} {{ $value | humanizePercentage }} of conntrack entries are used.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodehighnumberconntrackentriesused",
+   "summary": "Number of conntrack are getting close to the limit."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeMemoryHighUtilization",
+  "annotations": {
+   "description": "Memory is filling up at {{ $labels.instance }}, has been above 90% for the last 15 minutes, is currently at {{ printf \"%.2f\" $value }}%.\n",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodememoryhighutilization",
+   "summary": "Host is running out of memory."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeMemoryMajorPagesFaults",
+  "annotations": {
+   "description": "Memory major pages are occurring at very high rate at {{ $labels.instance }}, 500 major page faults per second for the last 15 minutes, is currently at {{ printf \"%.2f\" $value }}.\nPlease check that there is enough memory available at this instance.\n",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodememorymajorpagesfaults",
+   "summary": "Memory major page faults are occurring at very high rate."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeNetworkReceiveErrs",
+  "annotations": {
+   "description": "{{ $labels.instance }} interface {{ $labels.device }} has encountered {{ printf \"%.0f\" $value }} receive errors in the last two minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodenetworkreceiveerrs",
+   "summary": "Network interface is reporting many receive errors."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeNetworkTransmitErrs",
+  "annotations": {
+   "description": "{{ $labels.instance }} interface {{ $labels.device }} has encountered {{ printf \"%.0f\" $value }} transmit errors in the last two minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodenetworktransmiterrs",
+   "summary": "Network interface is reporting many transmit errors."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeRAIDDegraded",
+  "annotations": {
+   "description": "RAID array '{{ $labels.device }}' at {{ $labels.instance }} is in degraded state due to one or more disks failures. Number of spare drives is insufficient to fix issue automatically.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/noderaiddegraded",
+   "summary": "RAID Array is degraded."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "NodeRAIDDiskFailure",
+  "annotations": {
+   "description": "At least one device in RAID array at {{ $labels.instance }} failed. Array '{{ $labels.device }}' needs attention and possibly a disk swap.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/noderaiddiskfailure",
+   "summary": "Failed device in RAID array."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeSystemSaturation",
+  "annotations": {
+   "description": "System load per core at {{ $labels.instance }} has been above 2 for the last 15 minutes, is currently at {{ printf \"%.2f\" $value }}.\nThis might indicate this instance resources saturation and can cause it becoming unresponsive.\n",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodesystemsaturation",
+   "summary": "System saturated, load per core is very high."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeSystemdServiceCrashlooping",
+  "annotations": {
+   "description": "Systemd service {{ $labels.name }} has being restarted too many times at {{ $labels.instance }} for the last 15 minutes. Please check if service is crash looping.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodesystemdservicecrashlooping",
+   "summary": "Systemd service keeps restaring, possibly crash looping."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeSystemdServiceFailed",
+  "annotations": {
+   "description": "Systemd service {{ $labels.name }} has entered failed state at {{ $labels.instance }}",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodesystemdservicefailed",
+   "summary": "Systemd service has entered failed state."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeTextFileCollectorScrapeError",
+  "annotations": {
+   "description": "Node Exporter text file collector on {{ $labels.instance }} failed to scrape.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/node/nodetextfilecollectorscrapeerror",
+   "summary": "Node Exporter text file collector failed to scrape."
+  },
+  "group": "node-exporter",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "NodeNetworkInterfaceFlapping",
+  "annotations": {
+   "description": "Network interface \"{{ $labels.device }}\" changing its up status often on node-exporter {{ $labels.namespace }}/{{ $labels.pod }}",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/general/nodenetworkinterfaceflapping",
+   "summary": "Network interface is often changing its status"
+  },
+  "group": "node-network",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusBadConfig",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has failed to reload its configuration.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusbadconfig",
+   "summary": "Failed Prometheus configuration reload."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "PrometheusDuplicateTimestamps",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} is dropping {{ printf \"%.4g\" $value  }} samples/s with different values but duplicated timestamp.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusduplicatetimestamps",
+   "summary": "Prometheus is dropping samples with duplicate timestamps."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusErrorSendingAlertsToAnyAlertmanager",
+  "annotations": {
+   "description": "{{ printf \"%.1f\" $value }}% minimum errors while sending alerts from Prometheus {{$labels.namespace}}/{{$labels.pod}} to any Alertmanager.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheuserrorsendingalertstoanyalertmanager",
+   "summary": "Prometheus encounters more than 3% errors sending alerts to any Alertmanager."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "PrometheusErrorSendingAlertsToSomeAlertmanagers",
+  "annotations": {
+   "description": "{{ printf \"%.1f\" $value }}% of alerts sent by Prometheus {{$labels.namespace}}/{{$labels.pod}} to Alertmanager {{$labels.alertmanager}} were affected by errors.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheuserrorsendingalertstosomealertmanagers",
+   "summary": "More than 1% of alerts sent by Prometheus to a specific Alertmanager were affected by errors."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusHighQueryLoad",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} query API has less than 20% available capacity in its query engine for the last 15 minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheushighqueryload",
+   "summary": "Prometheus is reaching its maximum capacity serving concurrent requests."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusKubernetesListWatchFailures",
+  "annotations": {
+   "description": "Kubernetes service discovery of Prometheus {{$labels.namespace}}/{{$labels.pod}} is experiencing {{ printf \"%.0f\" $value }} failures with LIST/WATCH requests to the Kubernetes API in the last 5 minutes.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheuskuberneteslistwatchfailures",
+   "summary": "Requests in Kubernetes SD are failing."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusLabelLimitHit",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has dropped {{ printf \"%.0f\" $value }} targets because some samples exceeded the configured label_limit, label_name_length_limit or label_value_length_limit.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheuslabellimithit",
+   "summary": "Prometheus has dropped targets because some scrape configs have exceeded the labels limit."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusMissingRuleEvaluations",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has missed {{ printf \"%.0f\" $value }} rule group evaluations in the last 5m.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusmissingruleevaluations",
+   "summary": "Prometheus is missing rule evaluations due to slow rule group evaluation."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusNotConnectedToAlertmanagers",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} is not connected to any Alertmanagers.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusnotconnectedtoalertmanagers",
+   "summary": "Prometheus is not connected to any Alertmanagers."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusNotIngestingSamples",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} is not ingesting samples.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusnotingestingsamples",
+   "summary": "Prometheus is not ingesting samples."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusNotificationQueueRunningFull",
+  "annotations": {
+   "description": "Alert notification queue of Prometheus {{$labels.namespace}}/{{$labels.pod}} is running full.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusnotificationqueuerunningfull",
+   "summary": "Prometheus alert notification queue predicted to run full in less than 30m."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOutOfOrderTimestamps",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} is dropping {{ printf \"%.4g\" $value  }} samples/s with timestamps arriving out of order.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusoutofordertimestamps",
+   "summary": "Prometheus drops samples with out-of-order timestamps."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusRemoteStorageFailures",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} failed to send {{ printf \"%.1f\" $value }}% of the samples to {{ $labels.remote_name}}:{{ $labels.url }}",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusremotestoragefailures",
+   "summary": "Prometheus fails to send samples to remote storage."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "PrometheusRemoteWriteBehind",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} remote write is {{ printf \"%.1f\" $value }}s behind for {{ $labels.remote_name}}:{{ $labels.url }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusremotewritebehind",
+   "summary": "Prometheus remote write is behind."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "PrometheusRemoteWriteDesiredShards",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} remote write desired shards calculation wants to run {{ $value }} shards for queue {{ $labels.remote_name}}:{{ $labels.url }}, which is more than the max of {{ printf `prometheus_remote_storage_shards_max{instance=\"%s\",job=\"kps-kube-prometheus-stack-prometheus\",namespace=\"default\"}` $labels.instance | query | first | value }}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusremotewritedesiredshards",
+   "summary": "Prometheus remote write desired shards calculation wants to run more than configured max shards."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusRuleFailures",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has failed to evaluate {{ printf \"%.0f\" $value }} rules in the last 5m.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusrulefailures",
+   "summary": "Prometheus is failing rule evaluations."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "PrometheusSDRefreshFailure",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has failed to refresh SD with mechanism {{$labels.mechanism}}.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheussdrefreshfailure",
+   "summary": "Failed Prometheus SD refresh."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusScrapeBodySizeLimitHit",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has failed {{ printf \"%.0f\" $value }} scrapes in the last 5m because some targets exceeded the configured body_size_limit.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusscrapebodysizelimithit",
+   "summary": "Prometheus has dropped some targets that exceeded body size limit."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusScrapeSampleLimitHit",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has failed {{ printf \"%.0f\" $value }} scrapes in the last 5m because some targets exceeded the configured sample_limit.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusscrapesamplelimithit",
+   "summary": "Prometheus has failed scrapes that have exceeded the configured sample limit."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusTSDBCompactionsFailing",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has detected {{$value | humanize}} compaction failures over the last 3h.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheustsdbcompactionsfailing",
+   "summary": "Prometheus has issues compacting blocks."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusTSDBReloadsFailing",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has detected {{$value | humanize}} reload failures over the last 3h.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheustsdbreloadsfailing",
+   "summary": "Prometheus has issues reloading blocks from disk."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusTargetLimitHit",
+  "annotations": {
+   "description": "Prometheus {{$labels.namespace}}/{{$labels.pod}} has dropped {{ printf \"%.0f\" $value }} targets because the number of targets exceeded the configured target_limit.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheustargetlimithit",
+   "summary": "Prometheus has dropped targets because some scrape configs have exceeded the targets limit."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusTargetSyncFailure",
+  "annotations": {
+   "description": "{{ printf \"%.0f\" $value }} targets in Prometheus {{$labels.namespace}}/{{$labels.pod}} have failed to sync because invalid configuration was supplied.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheustargetsyncfailure",
+   "summary": "Prometheus has failed to sync targets."
+  },
+  "group": "prometheus",
+  "labels": {
+   "severity": "critical"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorListErrors",
+  "annotations": {
+   "description": "Errors while performing List operations in controller {{$labels.controller}} in {{$labels.namespace}} namespace.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorlisterrors",
+   "summary": "Errors while performing list operations in controller."
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorNodeLookupErrors",
+  "annotations": {
+   "description": "Errors while reconciling Prometheus in {{ $labels.namespace }} Namespace.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatornodelookuperrors",
+   "summary": "Errors while reconciling Prometheus."
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorNotReady",
+  "annotations": {
+   "description": "Prometheus operator in {{ $labels.namespace }} namespace isn't ready to reconcile {{ $labels.controller }} resources.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatornotready",
+   "summary": "Prometheus operator not ready"
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorReconcileErrors",
+  "annotations": {
+   "description": "{{ $value | humanizePercentage }} of reconciling operations failed for {{ $labels.controller }} controller in {{ $labels.namespace }} namespace.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorreconcileerrors",
+   "summary": "Errors while reconciling objects."
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorRejectedResources",
+  "annotations": {
+   "description": "Prometheus operator in {{ $labels.namespace }} namespace rejected {{ printf \"%0.0f\" $value }} {{ $labels.controller }}/{{ $labels.resource }} resources.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorrejectedresources",
+   "summary": "Resources rejected by Prometheus operator"
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorResourceError",
+  "annotations": {
+   "description": "{{ $labels.resource }} resource {{ $labels.namespace }}/{{ $labels.name }} has an unexpected {{ $labels.condition }}={{ $labels.status }} status condition.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorresourceerror",
+   "summary": "Alertmanager resource with status condition error"
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "resource": "Alertmanager",
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorResourceError",
+  "annotations": {
+   "description": "{{ $labels.resource }} resource {{ $labels.namespace }}/{{ $labels.name }} has an unexpected {{ $labels.condition }}={{ $labels.status }} status condition.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorresourceerror",
+   "summary": "Prometheus resource with status condition error"
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "resource": "Prometheus",
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorResourceError",
+  "annotations": {
+   "description": "{{ $labels.resource }} resource {{ $labels.namespace }}/{{ $labels.name }} has an unexpected {{ $labels.condition }}={{ $labels.status }} status condition.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorresourceerror",
+   "summary": "PrometheusAgent resource with status condition error"
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "resource": "PrometheusAgent",
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorResourceError",
+  "annotations": {
+   "description": "{{ $labels.resource }} resource {{ $labels.namespace }}/{{ $labels.name }} has an unexpected {{ $labels.condition }}={{ $labels.status }} status condition.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorresourceerror",
+   "summary": "ThanosRuler resource with status condition error"
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "resource": "ThanosRuler",
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorStatusUpdateErrors",
+  "annotations": {
+   "description": "{{ $value | humanizePercentage }} of status update operations failed for {{ $labels.controller }} controller in {{ $labels.namespace }} namespace.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorstatusupdateerrors",
+   "summary": "Errors while updating objects status."
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorSyncFailed",
+  "annotations": {
+   "description": "Controller {{ $labels.controller }} in {{ $labels.namespace }} namespace fails to reconcile {{ $value }} objects.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorsyncfailed",
+   "summary": "Last controller reconciliation failed"
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "severity": "warning"
+  }
+ },
+ {
+  "alert": "PrometheusOperatorWatchErrors",
+  "annotations": {
+   "description": "Errors while performing watch operations in controller {{$labels.controller}} in {{$labels.namespace}} namespace.",
+   "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/prometheus-operator/prometheusoperatorwatcherrors",
+   "summary": "Errors while performing watch operations in controller."
+  },
+  "group": "prometheus-operator",
+  "labels": {
+   "severity": "warning"
+  }
+ }
+]

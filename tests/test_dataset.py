@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from copilot.llm import TRIAGE_PROMPT
+from copilot.llm import TRIAGE_PROMPT, _alert_json
 from copilot.models import Alert
 from finetune.dataset import FAULTS, augment, build, to_chat
 
@@ -23,9 +23,18 @@ def alert(pod="orders-5974c588f8-abcde", fp="aaaa", at="2026-01-01T00:00:00Z", d
     }
 
 
-def sources(tmp_path, extra=(), families=10):
-    """Harvest dir with `families` real alerts per fault, baseline dir with one null and one `extra` per item."""
+def rules(groups=10, per_group=2):
+    return [{"group": f"g{g}", "alert": f"Upstream{g}x{i}", "labels": {"severity": "warning"},
+             "annotations": {"description": f"Job {{{{ $labels.job }}}} on {{{{$labels.pod}}}} is at {{{{ $value }}}} ({g}/{i})",
+                             "summary": "Something upstream."}}
+            for g in range(groups) for i in range(per_group)]
+
+
+def sources(tmp_path, extra=(), families=10, upstream=None):
+    """Harvest dir with `families` real alerts per fault, baseline dir with one null and one `extra` per item,
+    upstream rules: 10 groups of 2, so 16 rules train and 4 are held out."""
     harvest, baseline = tmp_path / "real", tmp_path / "baseline"
+    (tmp_path / "rules.json").write_text(json.dumps(rules() if upstream is None else upstream))
     harvest.mkdir()
     baseline.mkdir()
     for n, fault in enumerate(FAULTS):
@@ -34,7 +43,7 @@ def sources(tmp_path, extra=(), families=10):
     (baseline / "null.json").write_text(json.dumps({"fault": "oom", "alert": None}))
     for i, a in enumerate(extra):
         (baseline / f"x{i}.json").write_text(json.dumps({"fault": "oom", "alert": a}))
-    return {"harvest_dir": harvest, "baseline_dir": baseline, "eval_dir": EVAL_DIR}
+    return {"harvest_dir": harvest, "baseline_dir": baseline, "eval_dir": EVAL_DIR, "rules_path": tmp_path / "rules.json"}
 
 
 def parsed(example):
@@ -53,7 +62,7 @@ def test_to_chat_shape():
     a = alert()
     system, user, assistant = to_chat(a, "oom")["messages"]
     assert system == {"role": "system", "content": TRIAGE_PROMPT}
-    assert user == {"role": "user", "content": Alert(**a).model_dump_json()}
+    assert user == {"role": "user", "content": _alert_json(Alert(**a))}  # what copilot.llm.triage sends
     assert assistant["role"] == "assistant"
     assert json.loads(assistant["content"]) == {"category": "oom", "confidence": 0.9}
     assert len(to_chat(a, None)["messages"]) == 2
@@ -94,26 +103,27 @@ def test_augment_jitters_numbers_only_in_annotations():
 def test_build_is_balanced_and_deterministic(tmp_path):
     src = sources(tmp_path)
     train, val = build(**src)
-    counts = {f: sum(fault_of(e) == f for e in train + val) for f in FAULTS}
-    assert counts == dict.fromkeys(FAULTS, 60)
-    assert (len(train), len(val)) == (540, 60)
+    counts = {f: sum(fault_of(e) == f for e in train + val) for f in (*FAULTS, "unknown")}
+    assert counts == dict.fromkeys((*FAULTS, "unknown"), 60)
+    assert (len(train), len(val)) == (594, 66)
     # val holds whole real-alert families; starts_at survives augmentation, so it identifies the family
     assert not {parsed(e)["starts_at"] for e in train} & {parsed(e)["starts_at"] for e in val}
-    assert {fault_of(e) for e in val} == set(FAULTS)
+    assert {fault_of(e) for e in val} == {*FAULTS, "unknown"}
     assert (train, val) == build(**src)
 
 
 @pytest.mark.parametrize("families", [2, 3, 4, 10])
 def test_split_is_sized_by_examples(tmp_path, families):
     train, val = build(**sources(tmp_path, families=families))
-    for fault in FAULTS:
+    for fault in (*FAULTS, "unknown"):
         assert (sum(fault_of(e) == fault for e in train), sum(fault_of(e) == fault for e in val)) == (54, 6)
     assert not {parsed(e)["starts_at"] for e in train} & {parsed(e)["starts_at"] for e in val}
 
 
 def test_single_family_stays_in_train(tmp_path):
     train, val = build(**sources(tmp_path, families=1))
-    assert (len(train), len(val)) == (600, 0)
+    assert (len(train), len(val)) == (654, 6)  # the 6 are unknown: 16 upstream rules
+    assert {fault_of(e) for e in val} == {"unknown"}
 
 
 @pytest.mark.parametrize("pod", ["db-0", None])
@@ -154,3 +164,22 @@ def test_planted_eval_alert_raises(tmp_path, change):
     planted = dict(eval_alerts()[0], **change)
     with pytest.raises(ValueError, match="leak"):
         build(**sources(tmp_path, extra=[planted]))
+
+
+def test_build_includes_unknown_class(tmp_path):
+    train, val = build(**sources(tmp_path))
+    unknown = [e for e in train + val if fault_of(e) == "unknown"]
+    assert len(unknown) == 60
+    assert {e["messages"][2]["content"] for e in unknown} == {json.dumps({"category": "unknown", "confidence": 0.9})}
+    names = {parsed(e)["alertname"] for e in unknown}
+    assert names <= {r["alert"] for r in rules() if r["group"] not in ("g4", "g9")}
+    # val holds whole rules
+    by_split = [{parsed(e)["alertname"] for e in s if fault_of(e) == "unknown"} for s in (train, val)]
+    assert by_split[1] and not by_split[0] & by_split[1]
+
+
+def test_build_rejects_heldout_unknown_in_training(tmp_path):
+    upstream = rules()
+    upstream[0] = dict(upstream[0], alert=upstream[8]["alert"])  # g0 (train) reuses an alertname of g4 (held out)
+    with pytest.raises(ValueError, match="leak"):
+        build(**sources(tmp_path, upstream=upstream))

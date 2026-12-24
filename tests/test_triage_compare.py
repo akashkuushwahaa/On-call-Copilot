@@ -135,7 +135,7 @@ def test_resume_reuses_good_rows_and_retries_errored(tmp_path, monkeypatch, caps
     alerts = [({**a, "file": f"{i}.json"}, fault) for i, (a, fault) in enumerate(ALERTS)]
     llms = {}
     monkeypatch.setattr(triage_compare, "ROOT", tmp_path)
-    monkeypatch.setattr(triage_compare, "load_alerts", lambda: alerts)
+    monkeypatch.setattr(triage_compare, "load_alerts", lambda *_: alerts)
     monkeypatch.setattr(triage_compare, "make_llm", lambda spec: llms[spec])
     monkeypatch.setattr(triage_compare, "_ollama_version", lambda: "test")
     out = tmp_path / "eval" / "run"
@@ -164,3 +164,18 @@ def test_resume_reuses_good_rows_and_retries_errored(tmp_path, monkeypatch, caps
     md = (tmp_path / "eval" / "TRIAGE.md").read_text()
     assert "Ship fine-tuned as default: yes" in md
     assert md.endswith("- run note\n")
+
+
+def test_compare_alerts_dir_option(tmp_path, monkeypatch):
+    a, _ = alert(1)
+    alerts = tmp_path / "unknown_alerts"
+    alerts.mkdir()
+    (alerts / "KubeSchedulerDown.json").write_text(json.dumps({"fault": "unknown", "alert": a}))
+    monkeypatch.setattr(triage_compare, "ROOT", tmp_path)
+    monkeypatch.setattr(triage_compare, "make_llm", lambda spec: Llm("unknown"))
+    monkeypatch.setattr(triage_compare, "_ollama_version", lambda: "test")
+    out = tmp_path / "eval" / "run"
+    triage_compare.main(["--models", "ft=a", "--alerts", str(alerts), "--out", str(out)])
+    [row] = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
+    assert (row["alert"], row["fault"], row["correct"]) == ("KubeSchedulerDown.json", "unknown", True)
+    assert "- Alerts: 1 from " in (tmp_path / "eval" / "TRIAGE.md").read_text()
