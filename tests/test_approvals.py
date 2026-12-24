@@ -85,3 +85,14 @@ def test_decision_audited_before_invoke_even_if_invoke_raises(fake_redis):
     resume(graph, fake_redis, "i1", "approve", "alice")
     assert seen == [["approved"]]
     assert [e["event"] for e in _audit(fake_redis)] == ["approved", "action_failed"]
+
+
+def test_resolved_clears_dedupe(fake_redis):
+    from copilot.models import Alert
+    alert = Alert(fingerprint="fp", alertname="A", namespace="n", pod="p", labels={}, annotations={}, starts_at="t")
+    for outcome, left in (("resolved", 0), ("still_firing", 1)):
+        fake_redis.set("dedupe:fp", 1)
+        graph = _paused_graph()
+        graph.invoke.return_value = {"outcome": outcome, "action_result": "ok", "alert": alert}
+        assert resume(graph, fake_redis, "i1", "approve", "alice") == outcome
+        assert fake_redis.exists("dedupe:fp") == left

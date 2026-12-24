@@ -34,7 +34,7 @@ def run_worker(r, graph, post, stop: threading.Event, callbacks: list | None = N
             for _, entries in res:
                 for entry_id, fields in entries:
                     try:
-                        process_entry(fields, graph, r, post, callbacks, approval_timeout_s)
+                        process_entry(fields, graph, r, post, callbacks, approval_timeout_s, entry_id=entry_id)
                     except Exception:
                         log.exception("entry %r failed", entry_id)
                     finally:

@@ -77,4 +77,9 @@ def resume(graph, r, iid: str, decision: Literal["approve", "reject", "timeout"]
     key = f"incident:{iid}"
     r.hset(key, mapping={"status": outcome, "approver": actor, "action_result": result})
     r.expire(key, INCIDENT_TTL_S)
+    if outcome == "resolved":  # let the next firing of this alert through instead of waiting out the dedupe TTL
+        try:
+            r.delete(f"dedupe:{st['alert'].fingerprint}")
+        except Exception:
+            log.exception("could not clear dedupe for %s", iid)
     return outcome

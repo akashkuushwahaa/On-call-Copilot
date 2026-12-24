@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from copilot.models import Alert, Diagnosis
@@ -5,6 +6,10 @@ from copilot.notify import format_failure, format_message, process_entry
 
 ALERT = Alert(fingerprint="f", alertname="A", namespace="n", pod="orders-1", labels={}, annotations={}, starts_at="t")
 D_NONE = Diagnosis(category="unknown", root_cause="r", quotes=[], action="none", target=None)
+
+
+def G(values=None, next=(), **kw):  # graph whose checkpoint for the thread is empty unless given
+    return Mock(get_state=Mock(return_value=SimpleNamespace(values=values or {}, next=next)), **kw)
 
 
 def test_message_fits_discord_limit_with_huge_quotes():
@@ -28,13 +33,13 @@ def test_failure_message_capped():
 
 def test_llm_failure_posts_failure_and_marks_incident(fake_redis):
     posted = []
-    graph = Mock(invoke=Mock(side_effect=RuntimeError("429 RESOURCE_EXHAUSTED")))
+    graph = G(invoke=Mock(side_effect=RuntimeError("429 RESOURCE_EXHAUSTED")))
     iid = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append)
     assert fake_redis.hget(f"incident:{iid}", "status") == b"failed" and "429" in posted[0]
 
 
 def test_failure_post_error_does_not_raise_and_bytes_fields(fake_redis):
-    graph = Mock(invoke=Mock(side_effect=RuntimeError("boom")))
+    graph = G(invoke=Mock(side_effect=RuntimeError("boom")))
     def bad(_): raise OSError("discord down")
     iid = process_entry({b"alert": ALERT.model_dump_json().encode()}, graph, fake_redis, bad)
     assert fake_redis.hget(f"incident:{iid}", "status") == b"failed"
@@ -42,7 +47,7 @@ def test_failure_post_error_does_not_raise_and_bytes_fields(fake_redis):
 
 def test_success_writes_incident_hash(fake_redis):
     d = Diagnosis(category="oom", root_cause="r", quotes=["q"], action="restart", target="orders-1")
-    graph = Mock(invoke=Mock(return_value={"diagnosis": d, "verified": True}))
+    graph = G(invoke=Mock(return_value={"diagnosis": d, "verified": True}))
     posted = []
     iid = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append, callbacks=["cb"])
     h = fake_redis.hgetall(f"incident:{iid}")
@@ -53,7 +58,7 @@ def test_success_writes_incident_hash(fake_redis):
 
 def test_hset_failure_on_success_path_neither_raises_nor_posts(fake_redis, monkeypatch):
     d = Diagnosis(category="oom", root_cause="r", quotes=[], action="none", target=None)
-    graph = Mock(invoke=Mock(return_value={"diagnosis": d, "verified": True}))
+    graph = G(invoke=Mock(return_value={"diagnosis": d, "verified": True}))
     def bad(*a, **k): raise OSError("redis down")
     monkeypatch.setattr(fake_redis, "hset", bad)
     posted = []
@@ -118,7 +123,7 @@ def test_process_entry_stores_eval_fields(fake_redis):
     raw = d.model_copy(update={"quotes": ["fake"]})
     st = {"diagnosis": d, "diagnosis_raw": raw, "verified": False, "evidence": EV,
           "triage": Triage(category="oom", confidence=0.5)}
-    iid = process_entry({"alert": ALERT.model_dump_json()}, Mock(invoke=Mock(return_value=st)), fake_redis, lambda _: None)
+    iid = process_entry({"alert": ALERT.model_dump_json()}, G(invoke=Mock(return_value=st)), fake_redis, lambda _: None)
     h = fake_redis.hgetall(f"incident:{iid}")
     assert Evidence.model_validate_json(h[b"evidence_json"]) == EV
     assert Triage.model_validate_json(h[b"triage_json"]).category == "oom"
@@ -130,8 +135,63 @@ def test_missing_eval_fields_never_fail_the_incident(fake_redis):
     d = Diagnosis(category="oom", root_cause="r", quotes=["q"], action="restart", target="orders-1")
     st = {"diagnosis": d, "verified": True, "__interrupt__": [1]}  # no diagnosis_raw/triage/evidence
     posted = []
-    iid = process_entry({"alert": ALERT.model_dump_json()}, Mock(invoke=Mock(return_value=st)), fake_redis, posted.append)
+    iid = process_entry({"alert": ALERT.model_dump_json()}, G(invoke=Mock(return_value=st)), fake_redis, posted.append)
     h = fake_redis.hgetall(f"incident:{iid}")
     assert h[b"status"] == b"awaiting_approval" and h[b"diagnosis_raw_json"] == b"" and posted == []
     from copilot.approvals import KEY
     assert fake_redis.zscore(KEY, iid) is not None
+
+
+def test_incident_id_derives_from_entry_id(fake_redis):
+    import hashlib
+    graph = G(invoke=Mock(side_effect=RuntimeError("x")))
+    a = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, lambda _: None, entry_id=b"1-0")
+    fake_redis.flushall()
+    b = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, lambda _: None, entry_id="1-0")
+    assert a == b == hashlib.sha1(b"1-0").hexdigest()[:12]
+
+
+def test_replay_of_recorded_incident_is_skipped(fake_redis):
+    import hashlib
+    fake_redis.hset(f"incident:{hashlib.sha1(b'1-0').hexdigest()[:12]}", "status", "diagnosed")
+    graph, posted = G(invoke=Mock()), []
+    process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append, entry_id=b"1-0")
+    graph.invoke.assert_not_called()
+    assert posted == []
+
+
+def _checkpoint():
+    from copilot.models import Triage
+    d = Diagnosis(category="oom", root_cause="r", quotes=[], action="restart", target="orders-1")
+    return {"diagnosis": d, "verified": True, "triage": Triage(category="oom", confidence=0.5)}
+
+
+def test_replay_after_crash_at_approval_recovers_without_repost(fake_redis):
+    from copilot.approvals import KEY
+    graph, posted = G(values=_checkpoint(), next=("approval",), invoke=Mock()), []
+    iid = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append, entry_id=b"1-0")
+    graph.invoke.assert_not_called()
+    assert posted == []
+    h = fake_redis.hgetall(f"incident:{iid}")
+    assert h[b"status"] == b"awaiting_approval" and h[b"category"] == b"oom" and h[b"triage_json"]
+    assert fake_redis.zscore(KEY, iid) is not None
+
+
+def test_replay_after_crash_when_graph_finished_recovers_without_repost(fake_redis):
+    from copilot.approvals import KEY
+    graph, posted = G(values=_checkpoint(), next=(), invoke=Mock()), []
+    iid = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append, entry_id=b"1-0")
+    graph.invoke.assert_not_called()
+    assert posted == [] and fake_redis.hget(f"incident:{iid}", "status") == b"diagnosed"
+    assert fake_redis.zscore(KEY, iid) is None
+
+
+def test_register_failure_marks_failed_and_posts(fake_redis, monkeypatch):
+    def bad(*a, **k): raise OSError("redis down")
+    monkeypatch.setattr("copilot.notify.register", bad)
+    st = {**_checkpoint(), "__interrupt__": [1]}
+    posted = []
+    iid = process_entry({"alert": ALERT.model_dump_json()}, G(invoke=Mock(return_value=st)), fake_redis, posted.append)
+    h = fake_redis.hgetall(f"incident:{iid}")
+    assert h[b"status"] == b"failed" and b"approval could not be registered" in h[b"error"]
+    assert posted == [format_failure(iid, ALERT, "approval could not be registered; no action will be taken")]

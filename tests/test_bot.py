@@ -87,3 +87,22 @@ def test_failed_edit_still_resumes(fake_redis):
 def test_edited_content_fits_discord_limit(fake_redis):
     _, resp = click(fake_redis, content="x" * 2000)
     assert len(resp.edit_message.call_args.kwargs["content"]) <= 2000
+
+
+def test_bot_click_before_incident_ready_says_try_again(fake_redis):
+    spy, resp = click(fake_redis, register_it=False)
+    spy.assert_not_called()
+    assert resp.send_message.call_args.args == ("still preparing this incident, try again in a few seconds",)
+    fake_redis.hset("incident:i1", "status", "approved")
+    _, resp = click(fake_redis, register_it=False)
+    assert resp.send_message.call_args.args == ("already handled (handled)",)
+
+
+def test_bot_redis_calls_run_off_loop(fake_redis, monkeypatch):
+    from copilot.approvals import claim
+    real = asyncio.to_thread
+    to_thread = AsyncMock(side_effect=real)
+    monkeypatch.setattr("copilot.bot.asyncio.to_thread", to_thread)
+    spy, _ = click(fake_redis)
+    assert any(c.args[0] is claim for c in to_thread.await_args_list)
+    spy.assert_called_once()

@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import time
 import uuid
@@ -81,26 +82,39 @@ def _dump(s, k: str) -> str:
 
 
 def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks: list | None = None,
-                  approval_timeout_s: int = 1800) -> str:
-    iid = uuid.uuid4().hex[:12]
+                  approval_timeout_s: int = 1800, entry_id: bytes | str = "") -> str:
+    if entry_id:  # stable per stream entry: a replayed entry maps to the same incident and checkpoint thread
+        iid = hashlib.sha1(entry_id.encode() if isinstance(entry_id, str) else entry_id).hexdigest()[:12]
+    else:
+        iid = uuid.uuid4().hex[:12]
+    key = f"incident:{iid}"
+    if r.exists(key):  # replay of an entry already recorded
+        log.info("incident %s already recorded; skipping replay", iid)
+        return iid
     raw = fields.get("alert", fields.get(b"alert"))
     try:
         alert = Alert.model_validate_json(raw)
     except Exception as e:  # malformed entry: record it, nothing to post about
         log.exception("bad stream entry")
         try:
-            r.hset(f"incident:{iid}", mapping={"status": "failed", "error": f"bad entry: {e}"[:500]})
-            r.expire(f"incident:{iid}", INCIDENT_TTL_S)
+            r.hset(key, mapping={"status": "failed", "error": f"bad entry: {e}"[:500]})
+            r.expire(key, INCIDENT_TTL_S)
         except Exception:
             log.exception("could not store incident %s", iid)
         return iid
-    key, paused = f"incident:{iid}", False
+    paused = False
+    config = {"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
+              "metadata": {"incident_id": iid, "langfuse_session_id": iid}}
     try:
-        s = graph.invoke({"incident_id": iid, "alert": alert},
-                         config={"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
-                                 "metadata": {"incident_id": iid, "langfuse_session_id": iid}})
+        snap = graph.get_state(config)
+        if "diagnosis" in snap.values:  # crashed after notify last time: recover from the checkpoint, don't re-post
+            log.warning("incident %s recovered from checkpoint", iid)
+            s, paused = snap.values, "approval" in snap.next
+        else:
+            s = graph.invoke({"incident_id": iid, "alert": alert}, config=config)
+            paused = "__interrupt__" in s
         diagnosed_at = time.time()
-        d, paused = s["diagnosis"], "__interrupt__" in s
+        d = s["diagnosis"]
         fields_out = {
             "status": "awaiting_approval" if paused else "diagnosed", "category": d.category, "action": d.action, "target": d.target or "",
             "verified": int(s["verified"]), "root_cause": d.root_cause,
@@ -116,11 +130,28 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
         except Exception:
             log.exception("failure post failed for %s", iid)
     try:
-        r.hset(key, mapping=fields_out)
+        r.hset(key, mapping=fields_out)  # before register: a fast click's resume() must not be overwritten
         r.expire(key, INCIDENT_TTL_S)
-        if paused:
-            register(r, iid, time.time() + approval_timeout_s)
-            audit(r, iid, "proposed", detail=f"{d.action} {d.target or ''}".strip())
     except Exception:
         log.exception("could not store incident %s", iid)
+        return iid
+    if paused:
+        try:
+            register(r, iid, time.time() + approval_timeout_s)
+        except Exception:  # unregistered: buttons would say "handled" and the sweep would never expire it
+            log.exception("could not register approval for %s", iid)
+            err = "approval could not be registered; no action will be taken"
+            try:
+                r.hset(key, mapping={"status": "failed", "error": err})
+            except Exception:
+                log.exception("could not mark incident %s failed", iid)
+            try:
+                post(format_failure(iid, alert, err))
+            except Exception:
+                log.exception("failure post failed for %s", iid)
+            return iid
+        try:
+            audit(r, iid, "proposed", detail=f"{d.action} {d.target or ''}".strip())
+        except Exception:
+            log.exception("could not audit incident %s", iid)
     return iid

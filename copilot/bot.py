@@ -37,21 +37,24 @@ def make_client(r, run_resume: Callable[[str, str, str], None], approver_role_id
         if isinstance(res, str):
             if res.startswith(("you need", "approvals are")):
                 try:
-                    audit(r, cid.split(":")[-1], "unauthorized_click", str(i.user), res)
+                    await asyncio.to_thread(audit, r, cid.split(":")[-1], "unauthorized_click", str(i.user), res)
                 except Exception:
                     log.exception("audit failed")
             await i.response.send_message(res, ephemeral=True)
             return
         decision, iid = res
         try:
-            got = claim(r, iid, time.time())
+            got = await asyncio.to_thread(claim, r, iid, time.time())
+            # handled + no status yet: the worker hasn't finished writing this incident (click raced registration)
+            early = got == "handled" and await asyncio.to_thread(r.hget, f"incident:{iid}", "status") is None
         except Exception:
             log.exception("claim failed for %s", iid)
             await i.response.send_message("could not record your decision, try again", ephemeral=True)
             return
         if got != "ok":
-            await i.response.send_message(f"already handled ({got})" if got == "handled" else "approval expired",
-                                          ephemeral=True)
+            msg = ("still preparing this incident, try again in a few seconds" if early
+                   else f"already handled ({got})" if got == "handled" else "approval expired")
+            await i.response.send_message(msg, ephemeral=True)
             return
         verb = "Approved" if decision == "approve" else "Rejected"
         suffix = f"\n{verb} by {i.user}"[:200]
