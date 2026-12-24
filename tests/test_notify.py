@@ -163,7 +163,15 @@ def test_replay_of_recorded_incident_is_skipped(fake_redis):
 def _checkpoint():
     from copilot.models import Triage
     d = Diagnosis(category="oom", root_cause="r", quotes=[], action="restart", target="orders-1")
-    return {"diagnosis": d, "verified": True, "triage": Triage(category="oom", confidence=0.5)}
+    return {"diagnosis": d, "verified": True, "triage": Triage(category="oom", confidence=0.5), "message_id": "m1"}
+
+
+def test_replay_before_notify_invokes_normally(fake_redis):
+    vals = {k: v for k, v in _checkpoint().items() if k != "message_id"}
+    graph = G(values=vals, next=("notify",), invoke=Mock(return_value={**_checkpoint(), "__interrupt__": [1]}))
+    iid = process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, lambda _: None, entry_id=b"1-0")
+    graph.invoke.assert_called_once()
+    assert fake_redis.hget(f"incident:{iid}", "status") == b"awaiting_approval"
 
 
 def test_replay_after_crash_at_approval_recovers_without_repost(fake_redis):
@@ -187,7 +195,10 @@ def test_replay_after_crash_when_graph_finished_recovers_without_repost(fake_red
 
 
 def test_register_failure_marks_failed_and_posts(fake_redis, monkeypatch):
-    def bad(*a, **k): raise OSError("redis down")
+    from copilot.approvals import KEY, register
+    def bad(*a, **k):
+        register(*a, **k)  # the write lands, the reply is lost
+        raise OSError("redis down")
     monkeypatch.setattr("copilot.notify.register", bad)
     st = {**_checkpoint(), "__interrupt__": [1]}
     posted = []
@@ -195,6 +206,7 @@ def test_register_failure_marks_failed_and_posts(fake_redis, monkeypatch):
     h = fake_redis.hgetall(f"incident:{iid}")
     assert h[b"status"] == b"failed" and b"approval could not be registered" in h[b"error"]
     assert posted == [format_failure(iid, ALERT, "approval could not be registered; no action will be taken")]
+    assert fake_redis.zscore(KEY, iid) is None
 
 
 def test_replay_after_crash_between_hash_and_register_reregisters(fake_redis):

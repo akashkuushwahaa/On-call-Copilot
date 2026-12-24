@@ -113,7 +113,7 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
     paused = False
     try:
         snap = graph.get_state(config)
-        if "diagnosis" in snap.values:  # crashed after notify last time: recover from the checkpoint, don't re-post
+        if "message_id" in snap.values:  # notify already ran (crashed after it): recover from the checkpoint, don't re-post
             log.warning("incident %s recovered from checkpoint", iid)
             s, paused = snap.values, "approval" in snap.next
         else:
@@ -146,6 +146,10 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
             register(r, iid, time.time() + approval_timeout_s)
         except Exception:  # unregistered: buttons would say "handled" and the sweep would never expire it
             log.exception("could not register approval for %s", iid)
+            try:  # the zadd may have landed: a later click or sweep must not act on a "no action" incident
+                r.zrem(KEY, iid)
+            except Exception:
+                log.exception("could not unregister %s", iid)
             err = "approval could not be registered; no action will be taken"
             try:
                 r.hset(key, mapping={"status": "failed", "error": err})
