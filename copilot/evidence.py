@@ -5,15 +5,16 @@ from kubernetes.client import AppsV1Api, CoreV1Api
 from kubernetes.client.exceptions import ApiException
 
 from copilot.models import Alert, Evidence, EvidenceItem
+from copilot.verify import EVENTS_UNAVAILABLE
 
 REVISION = "deployment.kubernetes.io/revision"
 # ponytail: known secret shapes only, not entropy detection; add a pattern when a new shape shows up
 _SECRETS = [(re.compile(p), r) for p, r in (
     (r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", "[REDACTED]"),
-    (r"(\b[A-Za-z][\w+.-]*://)[^/\s:@]*:[^/\s]*@", r"\1[REDACTED]@"),
-    (r"\b(Bearer )[\w.~+/=-]{8,}", r"\1[REDACTED]"),
+    (r"""(\b[A-Za-z][\w+.-]{0,30}://)[^/\s:@"']*:[^/\s"']*@""", r"\1[REDACTED]@"),
+    (r"(?i)\b(Bearer )[\w.~+/=-]{8,}", r"\1[REDACTED]"),
     (r"""(?i)((?:password|token)["']?[ \t]*[=:][ \t]*)("[^"\n]*"|'[^'\n]*'|[^\s,;&]+)""", r"\1[REDACTED]"),
-    (r"eyJ[\w-]*\.eyJ[\w-]*\.[\w-]+", "[REDACTED]"),
+    (r"(?<![\w-])eyJ[\w-]*\.eyJ[\w-]*\.[\w-]+", "[REDACTED]"),
     (r"AKIA[0-9A-Z]{16}|AIza[\w-]{35}", "[REDACTED]"),
 )]
 
@@ -109,7 +110,7 @@ def gather(alert: Alert, core: CoreV1Api, apps: AppsV1Api, budget_chars: int) ->
         try:
             text = _events(core, ns, subject)
         except ApiException:
-            text = "(events unavailable)"
+            text = EVENTS_UNAVAILABLE
         items.append(EvidenceItem(source=f"events/{ns}", text=text))
     if pod is not None:
         for prefix, kw in (("logs", {}), ("logs-previous", {"previous": True})):

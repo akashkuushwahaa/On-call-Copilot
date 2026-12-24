@@ -16,6 +16,8 @@ ALLOWED_ACTIONS: dict[str, frozenset[str]] = {
     "unknown": frozenset(),
 }
 
+EVENTS_UNAVAILABLE = "(events unavailable)"  # gather()'s placeholder, proof of nothing
+
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _SOURCE_TAG = re.compile(r"^\s*\[[^\]\n]{1,200}\]\s*")  # the "[<source>] " prefix evidence is shown with
 
@@ -50,12 +52,13 @@ def allowed_targets(alert: Alert, ev: Evidence, action: str) -> set[str]:
 
 
 def verify(d: Diagnosis, ev: Evidence, alert: Alert) -> tuple[Diagnosis, bool]:
-    texts = [i.text for i in ev.items]
+    items = [i for i in ev.items if i.text != EVENTS_UNAVAILABLE]
+    texts = [i.text for i in items]
     kept = [q for q in d.quotes if quote_hits(q, texts)]
     ok = bool(kept)
     allowed = (ok and d.action in ALLOWED_ACTIONS[d.category]
                and d.target in allowed_targets(alert, ev, d.action))
     if d.action == "rollback":  # R16: the alert's own text is not proof enough to undo a deploy
-        cluster = [i.text for i in ev.items if not i.source.startswith("alert/")]
+        cluster = [i.text for i in items if not i.source.startswith("alert/")]
         allowed = allowed and any(quote_hits(q, cluster) for q in kept)
     return d.model_copy(update={"quotes": kept, "action": d.action if allowed else "none"}), ok

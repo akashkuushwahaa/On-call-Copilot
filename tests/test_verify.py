@@ -106,3 +106,10 @@ def test_rollback_needs_cluster_evidence_but_restart_does_not():
     assert ok and out.quotes == q and out.action == "none"
     assert verify(d(quotes=[*q, "rev 2 image=orders:bad"]), ev, A)[0].action == "rollback"
     assert verify(d(category="oom", action="restart", target="orders-1", quotes=q), ev, A)[0].action == "restart"
+
+
+def test_events_unavailable_placeholder_is_not_evidence():
+    ev = Evidence(items=[EvidenceItem(source="events/demo", text="(events unavailable)"),
+                         EvidenceItem(source="rollouts/orders", text="rev 2 image=orders:bad")])
+    out, ok = verify(d(quotes=["(events unavailable)"]), ev, A)
+    assert not ok and out.quotes == [] and out.action == "none"

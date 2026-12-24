@@ -1,3 +1,4 @@
+import time
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
@@ -145,6 +146,8 @@ def test_events_api_error_keeps_other_evidence():
     ('token: "abc def"', "token: [REDACTED]"),
     ('{"password": "hunter2", "user": "bob"}', '{"password": [REDACTED], "user": "bob"}'),
     ("Authorization: Bearer abcdefgh123", "Authorization: Bearer [REDACTED]"),
+    ("authorization: bearer abcdefgh123", "authorization: bearer [REDACTED]"),
+    ('{"url":"http://svc:8080","owner":"ops@example.com"}',) * 2,
     ("key AKIAABCDEFGHIJKLMNOP used", "key [REDACTED] used"),
     ("key AIza" + "a" * 35 + " used", "key [REDACTED] used"),
     ("jwt eyJx.eyJy.sig rejected", "jwt [REDACTED] rejected"),
@@ -165,3 +168,10 @@ def test_gather_redacts_logs_and_quote_still_verifies():
     dg = Diagnosis(category="unknown", root_cause="x", quotes=["db password=[REDACTED] failed"],
                    action="none", target=None)
     assert verify(dg, ev, _alert())[1]
+
+
+def test_redact_is_fast_on_adversarial_line():
+    line = "a." * 20000 + "eyJ" * 13000
+    start = time.perf_counter()
+    redact(line)
+    assert time.perf_counter() - start < 0.5
