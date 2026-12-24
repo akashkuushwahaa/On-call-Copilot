@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
+import pytest
 from kubernetes.client.exceptions import ApiException
 
-from copilot.evidence import gather
+from copilot.evidence import gather, redact
 from copilot.models import Alert, Diagnosis
 from copilot.verify import verify
 
@@ -128,3 +129,39 @@ def test_alert_annotations_are_first_evidence_and_quotable():
     dg = Diagnosis(category="cpu_saturation", root_cause="x", quotes=["Throttled period ratio is 0.43"],
                    action="none", target=None)
     assert verify(dg, ev, alert)[1]
+
+
+def test_events_api_error_keeps_other_evidence():
+    core, apps = _clients()
+    core.list_namespaced_event.side_effect = ApiException(status=403)
+    ev = gather(_alert(), core, apps, 10000)
+    texts = {i.source: i.text for i in ev.items}
+    assert texts["events/demo"] == "(events unavailable)"
+    assert f"pod/{POD}" in texts and f"logs/{POD}" in texts
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("password=hunter2", "password=[REDACTED]"),
+    ('token: "abc def"', "token: [REDACTED]"),
+    ('{"password": "hunter2", "user": "bob"}', '{"password": [REDACTED], "user": "bob"}'),
+    ("Authorization: Bearer abcdefgh123", "Authorization: Bearer [REDACTED]"),
+    ("key AKIAABCDEFGHIJKLMNOP used", "key [REDACTED] used"),
+    ("key AIza" + "a" * 35 + " used", "key [REDACTED] used"),
+    ("jwt eyJx.eyJy.sig rejected", "jwt [REDACTED] rejected"),
+    ("postgres://u:p@db:5432/x", "postgres://[REDACTED]@db:5432/x"),
+    ("a\n-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY-----\nb", "a\n[REDACTED]\nb"),
+    ("ERROR too many clients already",) * 2,
+    ("Evicted: Pod ephemeral local storage usage exceeds the total limit of containers 64Mi.",) * 2,
+])
+def test_redact_patterns(raw, expected):
+    assert redact(raw) == expected
+
+
+def test_gather_redacts_logs_and_quote_still_verifies():
+    core, apps = _clients(logs="db password=s3cret failed")
+    ev = gather(_alert(), core, apps, 10000)
+    logs = next(i for i in ev.items if i.source == f"logs/{POD}")
+    assert logs.text == "db password=[REDACTED] failed"
+    dg = Diagnosis(category="unknown", root_cause="x", quotes=["db password=[REDACTED] failed"],
+                   action="none", target=None)
+    assert verify(dg, ev, _alert())[1]

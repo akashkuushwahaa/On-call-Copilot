@@ -1,10 +1,27 @@
 """Read-only evidence gathering. Only read_* / list_* client calls."""
+import re
+
 from kubernetes.client import AppsV1Api, CoreV1Api
 from kubernetes.client.exceptions import ApiException
 
 from copilot.models import Alert, Evidence, EvidenceItem
 
 REVISION = "deployment.kubernetes.io/revision"
+# ponytail: known secret shapes only, not entropy detection; add a pattern when a new shape shows up
+_SECRETS = [(re.compile(p), r) for p, r in (
+    (r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", "[REDACTED]"),
+    (r"(\b[A-Za-z][\w+.-]*://)[^/\s:@]*:[^/\s]*@", r"\1[REDACTED]@"),
+    (r"\b(Bearer )[\w.~+/=-]{8,}", r"\1[REDACTED]"),
+    (r"""(?i)((?:password|token)["']?[ \t]*[=:][ \t]*)("[^"\n]*"|'[^'\n]*'|[^\s,;&]+)""", r"\1[REDACTED]"),
+    (r"eyJ[\w-]*\.eyJ[\w-]*\.[\w-]+", "[REDACTED]"),
+    (r"AKIA[0-9A-Z]{16}|AIza[\w-]{35}", "[REDACTED]"),
+)]
+
+
+def redact(text: str) -> str:
+    for pattern, replacement in _SECRETS:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 def _owner(obj, kind):
@@ -89,7 +106,11 @@ def gather(alert: Alert, core: CoreV1Api, apps: AppsV1Api, budget_chars: int) ->
 
     subject = pod_name if pod is not None else deployment or pod_name
     if subject:
-        items.append(EvidenceItem(source=f"events/{ns}", text=_events(core, ns, subject)))
+        try:
+            text = _events(core, ns, subject)
+        except ApiException:
+            text = "(events unavailable)"
+        items.append(EvidenceItem(source=f"events/{ns}", text=text))
     if pod is not None:
         for prefix, kw in (("logs", {}), ("logs-previous", {"previous": True})):
             try:
@@ -110,6 +131,8 @@ def gather(alert: Alert, core: CoreV1Api, apps: AppsV1Api, budget_chars: int) ->
     except ApiException:
         pass
 
+    for item in items:
+        item.text = redact(item.text)
     ev = Evidence(items=items)
     _trim(ev, budget_chars)
     return ev
