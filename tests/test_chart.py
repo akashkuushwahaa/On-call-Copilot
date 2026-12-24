@@ -14,7 +14,7 @@ def render(*args):
 
 
 def test_ollama_disabled_renders_nothing_extra():
-    out = render()
+    out = render("--set", "ollama.enabled=false")
     assert "ollama" not in out.lower() and "TRIAGE_MODEL" not in out
 
 
