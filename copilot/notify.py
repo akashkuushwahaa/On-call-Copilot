@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import httpx
 
-from copilot.approvals import INCIDENT_TTL_S, audit, register
+from copilot.approvals import INCIDENT_TTL_S, KEY, audit, register
 from copilot.models import Alert, Diagnosis
 
 log = logging.getLogger(__name__)
@@ -88,8 +88,16 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
     else:
         iid = uuid.uuid4().hex[:12]
     key = f"incident:{iid}"
+    config = {"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
+              "metadata": {"incident_id": iid, "langfuse_session_id": iid}}
     if r.exists(key):  # replay of an entry already recorded
-        log.info("incident %s already recorded; skipping replay", iid)
+        status, at = r.hmget(key, "status", "diagnosed_at")
+        # crashed between hset and register: re-register so buttons and the sweep work (an in-flight claim must click again)
+        if status == b"awaiting_approval" and r.zscore(KEY, iid) is None and "approval" in graph.get_state(config).next:
+            log.warning("incident %s was never registered; registering on replay", iid)
+            register(r, iid, (float(at) if at else time.time()) + approval_timeout_s)
+        else:
+            log.info("incident %s already recorded; skipping replay", iid)
         return iid
     raw = fields.get("alert", fields.get(b"alert"))
     try:
@@ -103,8 +111,6 @@ def process_entry(fields: dict, graph, r, post: Callable[[str], None], callbacks
             log.exception("could not store incident %s", iid)
         return iid
     paused = False
-    config = {"configurable": {"thread_id": iid}, "callbacks": callbacks or [],
-              "metadata": {"incident_id": iid, "langfuse_session_id": iid}}
     try:
         snap = graph.get_state(config)
         if "diagnosis" in snap.values:  # crashed after notify last time: recover from the checkpoint, don't re-post

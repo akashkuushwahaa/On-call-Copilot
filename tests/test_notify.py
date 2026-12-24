@@ -195,3 +195,16 @@ def test_register_failure_marks_failed_and_posts(fake_redis, monkeypatch):
     h = fake_redis.hgetall(f"incident:{iid}")
     assert h[b"status"] == b"failed" and b"approval could not be registered" in h[b"error"]
     assert posted == [format_failure(iid, ALERT, "approval could not be registered; no action will be taken")]
+
+
+def test_replay_after_crash_between_hash_and_register_reregisters(fake_redis):
+    import hashlib
+    import time
+
+    from copilot.approvals import KEY
+    iid = hashlib.sha1(b"1-0").hexdigest()[:12]
+    fake_redis.hset(f"incident:{iid}", mapping={"status": "awaiting_approval", "diagnosed_at": time.time()})
+    graph, posted = G(values=_checkpoint(), next=("approval",), invoke=Mock()), []
+    process_entry({"alert": ALERT.model_dump_json()}, graph, fake_redis, posted.append, entry_id=b"1-0")
+    graph.invoke.assert_not_called()
+    assert posted == [] and fake_redis.zscore(KEY, iid) > time.time()
