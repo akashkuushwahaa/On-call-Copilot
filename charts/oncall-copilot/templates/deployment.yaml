@@ -4,7 +4,8 @@ metadata:
   name: oncall-copilot
 spec:
   replicas: 1
-  # one worker on the alert stream at a time; null clears the defaulted rollingUpdate on upgrade
+  # one worker on the alert stream at a time. null clears the defaulted rollingUpdate for client-side apply;
+  # install-stack.sh patches existing releases for Helm 4 server-side apply.
   strategy: {type: Recreate, rollingUpdate: null}
   selector:
     matchLabels:

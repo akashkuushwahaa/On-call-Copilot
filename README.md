@@ -406,6 +406,10 @@ Accuracy is measured in [eval/REPORT.md](eval/REPORT.md); no prompt was tuned ag
 - **Alerts are processed one at a time.** Each fault raises two alerts (the specific one plus
   `DemoPodNotReady`). When the LLM is slow, the second one is diagnosed after the fault was reverted and the pod
   is gone, so it comes back `unknown`. Raise `TIMEOUT_S` for `smoke.sh` if your model is slow.
+- **A manual `helm upgrade` (Helm 4) of a release installed before the `Recreate` strategy fails** with
+  `spec.strategy.rollingUpdate: Forbidden`. First run, for each Deployment named in the error:
+  `kubectl -n copilot patch deploy <name> -p '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}'`.
+  `scripts/install-stack.sh` does this automatically.
 - **Outcome entries (`executed`/`action_failed`/outcome) for one approval are written together after the run; the decision entry is written before it.**
 - **A copilot crash between an approved write and its recheck leaves the incident non-terminal (`awaiting_approval`); the decision is audited, the outcome is not.**
 - **The exec'd approve CLI builds the full runtime** in the copilot container, which is why its memory limit is 768Mi.
