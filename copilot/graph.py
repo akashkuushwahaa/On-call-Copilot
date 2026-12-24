@@ -11,6 +11,12 @@ from copilot.verify import verify
 
 log = logging.getLogger(__name__)
 
+TRIAGE_MIN_CONFIDENCE = 0.5
+
+
+def _model_name(llm) -> str:
+    return getattr(llm, "model", None) or getattr(llm, "model_name", None) or type(llm).__name__
+
 
 class IncidentState(TypedDict, total=False):
     incident_id: str
@@ -68,11 +74,14 @@ def build_graph(triage_llm, diagnose_llm, gather_fn: Callable[[Alert], Evidence]
 
     g = StateGraph(IncidentState)
     def triage_node(s):
-        t = triage(s["alert"], triage_llm)
-        # spec §7.2: triage model down -> the big model (triage() logs which call failed)
-        if t.category == "unknown" and t.confidence == 0.0 and triage_llm is not diagnose_llm:
-            log.warning("triage model failed, using the big model")
-            t = triage(s["alert"], diagnose_llm)
+        llm = triage_llm
+        t = triage(s["alert"], llm)
+        # spec §7.2: triage model down or unsure -> the big model, whose answer is kept as is
+        if (t.category == "unknown" or t.confidence < TRIAGE_MIN_CONFIDENCE) and llm is not diagnose_llm:
+            log.warning("triage by %s was %s (%s), using the big model", _model_name(llm), t.category, t.confidence)
+            llm = diagnose_llm
+            t = triage(s["alert"], llm)
+        log.info("triage by %s: %s (%s)", _model_name(llm), t.category, t.confidence)
         return {"triage": t}
 
     g.add_node("triage", triage_node)

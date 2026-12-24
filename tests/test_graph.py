@@ -1,7 +1,9 @@
 import json
+import logging
 import re
 from unittest.mock import MagicMock
 
+import pytest
 from conftest import EV
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -248,7 +250,7 @@ def _triaged(triage_llm, diagnose_llm):
 def test_graph_triage_failure_uses_the_big_model(caplog):
     t = _triaged(BadTriage(ConnectionError("down")), Stub(GOOD))
     assert t == Triage(category="bad_deploy_crash", confidence=0.9)
-    assert "triage model failed, using the big model" in caplog.text
+    assert "triage by BadTriage was unknown (0.0), using the big model" in caplog.text
 
 
 class Counting(Stub):
@@ -271,3 +273,33 @@ def test_graph_triage_stays_unknown_when_both_models_fail():
 def test_graph_does_not_retry_triage_on_the_same_model():
     llm = Counting(GOOD)
     assert _triaged(llm, llm) == FALLBACK and llm.calls == 1
+
+
+def _small(category, confidence):
+    return BadTriage(Triage(category=category, confidence=confidence))
+
+
+BIG = Triage(category="bad_deploy_crash", confidence=0.9)
+
+
+def test_triage_unknown_from_small_model_uses_big_model():
+    assert _triaged(_small("unknown", 0.9), Stub(GOOD)) == BIG
+
+
+def test_triage_low_confidence_uses_big_model():
+    assert _triaged(_small("oom", 0.3), Stub(GOOD)) == BIG
+
+
+def test_triage_confident_small_model_kept():
+    big = Counting(GOOD)
+    assert _triaged(_small("oom", 0.9), big) == Triage(category="oom", confidence=0.9) and big.calls == 0
+
+
+@pytest.mark.parametrize("small_conf,line", [(0.9, "triage by small-m: oom (0.9)"),
+                                             (0.3, "triage by big-m: bad_deploy_crash (0.9)")])
+def test_triage_logs_model_used(caplog, small_conf, line):
+    small, big = _small("oom", small_conf), Stub(GOOD)
+    small.model, big.model = "small-m", "big-m"
+    with caplog.at_level(logging.INFO, logger="copilot.graph"):
+        _triaged(small, big)
+    assert [m for m in caplog.messages if m.startswith("triage by ") and "using" not in m] == [line]
