@@ -80,5 +80,6 @@ for key in DISCORD_APPROVER_ROLE_ID LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANG
   esac
 done
 
-IMAGE_PREFIX=ghcr.io/akashkuushwahaa/ TAG='${image_tag}' ENV_FILE="$work/env" KUBECTL="k3s kubectl" \
+# No trained GGUF can reach the instance (weights are never committed or published): triage uses Gemini.
+OLLAMA_ENABLED=false IMAGE_PREFIX=ghcr.io/akashkuushwahaa/ TAG='${image_tag}' ENV_FILE="$work/env" KUBECTL="k3s kubectl" \
   /opt/oncall-copilot/scripts/install-stack.sh

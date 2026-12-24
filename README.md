@@ -23,7 +23,8 @@ The CI replay gate is configured; its first CI run is pending (it needs the `GOO
 ## Triage model comparison
 
 A fine-tuned Qwen3 0.6B ([finetune/README.md](finetune/README.md)) against Gemini on 30 held-out alerts,
-2026-12-24. Details and all notes: [eval/TRIAGE.md](eval/TRIAGE.md).
+2026-12-24. Latency is laptop CPU; it includes cold load and Gemini retries.
+Details and all notes: [eval/TRIAGE.md](eval/TRIAGE.md).
 
 | model | n | correct | accuracy | p50 latency (s) | errors | cost |
 |---|---|---|---|---|---|---|
@@ -33,11 +34,13 @@ A fine-tuned Qwen3 0.6B ([finetune/README.md](finetune/README.md)) against Gemin
 | base (`qwen3:0.6b`) | 30 | 15 | 50.0% | 7.68 | 0 | $0 (local CPU) |
 
 Ship fine-tuned as default: **yes**. The chart now sets `ollama.enabled: true`. The weights are not committed, so
-load them with `scripts/load-triage-model.sh` after installing; until then triage falls back to `unknown`.
+see [Bring the stack up](#2-bring-the-stack-up) for installing with or without them.
 
-- Demo alert text is templated. About half the baseline alerts equal an eval alert except for the pod hash,
-  fingerprint and time. The held-out score measures recognition of known demo alert templates, not generalisation
-  to unseen alerts.
+Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free tier; no paid-tier price was computed.
+
+- Demo alert text is templated. One training source (the 2026-12-22 baseline run) has alerts equal to eval alerts
+  except pod hash, fingerprint and time. The held-out score measures recognition of known demo alert templates, not
+  generalisation to unseen alerts.
 - This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the
   end-to-end category accuracy in [eval/REPORT.md](eval/REPORT.md).
 
@@ -63,8 +66,15 @@ quotes are stripped) and stores them in Secret `oncall-copilot-secrets` in names
 ### 2. Bring the stack up
 
 ```bash
+OLLAMA_ENABLED=false scripts/dev-up.sh   # no trained GGUF: Gemini does triage
+
+# or, with a GGUF trained as in finetune/README.md:
 scripts/dev-up.sh
+scripts/load-triage-model.sh finetune/outputs/qwen3-0.6b/gguf/qwen3-0.6b.Q4_K_M.gguf finetune/outputs/qwen3-0.6b/gguf/Modelfile
 ```
+
+With Ollama enabled and no model loaded, triage falls back to `unknown`. Keep passing `OLLAMA_ENABLED=false` on
+re-runs if you have no GGUF. Setting it on a cluster that already has Ollama deletes the loaded weights.
 
 This creates the k3d cluster `oncall` (traefik disabled), builds `oncall-copilot:dev` and `oncall-demo:dev`,
 imports them into the cluster and runs `scripts/install-stack.sh`, which installs:
@@ -72,7 +82,7 @@ imports them into the cluster and runs `scripts/install-stack.sh`, which install
 | Namespace | Release | What |
 |---|---|---|
 | `monitoring` | `kube-prometheus-stack` | Prometheus, Alertmanager (webhook to the copilot), kube-state-metrics; values in `deploy/kube-prometheus-values.yaml` |
-| `copilot` | `oncall-copilot` | the copilot and its Redis (`charts/oncall-copilot`) |
+| `copilot` | `oncall-copilot` | the copilot, its Redis, and Ollama for triage unless `OLLAMA_ENABLED=false` (`charts/oncall-copilot`) |
 | `demo` | `demo` | `frontend` → `orders` → `inventory` → `postgres` plus PrometheusRule `demo-alerts` (`charts/demo`) |
 
 First run takes a few minutes (image builds and chart pulls). Check with `kubectl get pods -A`: everything
@@ -136,6 +146,9 @@ repo at `git_ref`, reads the secrets from SSM Parameter Store into a tmpfs file,
 `scripts/install-stack.sh` with the GHCR images at `image_tag` (it keeps its cleaned copy of the secrets in a
 0600 `mktemp` file and deletes it on exit). Secrets never appear in Terraform state,
 `user_data` or the bootstrap log.
+
+On AWS, triage uses Gemini until there is a way to load the model onto the instance: `user_data` installs with
+`OLLAMA_ENABLED=false`. If you re-run `install-stack.sh` there by hand, set `OLLAMA_ENABLED=false` too.
 
 ### Prerequisites
 
@@ -360,7 +373,7 @@ k3d, 2026-12-22 (AWS was not run for plan 2):
   CI enforces this with `scripts/check-rbac.py`.
 - Scale-up is capped by `actions.maxReplicas`; rollbacks only reach back `actions.rollbackWindowS`.
 - NetworkPolicy (ingress only): the copilot's port 8080 accepts only the `monitoring` namespace, and Redis
-  accepts only the copilot pod. Egress stays open (Discord, Gemini, Alertmanager). k3s enforces NetworkPolicy;
+  accepts only the copilot pod. Ollama (no auth) accepts only the copilot pod, on port 11434. Egress stays open (Discord, Gemini, Alertmanager). k3s enforces NetworkPolicy;
   other CNIs may not.
 - Redis runs with AOF on a PersistentVolumeClaim, so pending approvals survive a restart.
 

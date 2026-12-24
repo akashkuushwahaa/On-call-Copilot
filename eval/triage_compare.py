@@ -28,17 +28,17 @@ BAD_OUTPUT = (OutputParserException, ValidationError)
 NOTES = [
     "## Notes",
     "",
-    ("- Demo alert text is templated. About half the baseline alerts equal an eval alert except for the pod hash, "
-     "fingerprint and time. The held-out score measures recognition of known demo alert templates, not "
-     "generalisation to unseen alerts."),
+    ("- Demo alert text is templated. One training source (the 2026-12-22 baseline run) has alerts equal to eval "
+     "alerts except pod hash, fingerprint and time. The held-out score measures recognition of known demo alert "
+     "templates, not generalisation to unseen alerts."),
     ("- This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the "
      "end-to-end category accuracy in `eval/REPORT.md`."),
     ("- The base `qwen3:0.6b` row ran with Ollama's default thinking behaviour. The copilot sends no think flag, "
      "because `think:false` made Ollama alter the fine-tune's prompt."),
-    ("- Latency is laptop CPU. The first call per Ollama model includes model load. Gemini latencies include any "
-     "client retry backoff."),
-    ("- 2026-12-24 run: Gemini hit a per-minute 429 at row 18. The run was resumed into the same results dir and "
-     "is complete."),
+    ("- Latency: the procedure is a laptop with Ollama run with OLLAMA_VULKAN=0 (CPU); this script does not check "
+     "that. The first call per Ollama model includes model load. Gemini latencies include any client retry backoff."),
+    ("- Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free tier; no paid-tier price was "
+     "computed."),
     "- `triage_fallbacks` (in eval metrics) is a proxy: a genuine unknown/0.0 answer would also count.",
 ]
 
@@ -171,6 +171,8 @@ def main(argv=None) -> int:
               "- Latency: the first call per Ollama model includes a cold load; Gemini latency includes retry backoff",
               "", ""]
     md = "\n".join(header) + render(stats)
+    if (notes := out / "notes.md").exists():  # facts about this run only
+        md += notes.read_text(encoding="utf-8")
     (ROOT / "eval" / "TRIAGE.md").write_text(md, encoding="utf-8")
     print(md)
     return 0

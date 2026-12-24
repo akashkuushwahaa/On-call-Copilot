@@ -28,7 +28,8 @@ python finetune/train.py --base unsloth/Qwen3-1.7B --name qwen3-1.7b   # referen
 
 Options: `--epochs 3 --lr 2e-4 --r 16 --max-seq 1024 --batch 8`. The base loads in 4-bit.
 Measured on an RTX 4050 (6 GB): 0.6B and 1.7B both trained at the default batch (VRAM use was not recorded).
-3 epochs on 540 train / 60 val rows gave `val_accuracy` 1.0 for both. The Q4_K_M GGUF is 397 MB (0.6B) and
+3 epochs on 540 train / 60 val rows gave `val_accuracy` 1.0 for both (templated alerts, augmented from the
+same sources; not evidence of generalisation). The Q4_K_M GGUF is 397 MB (0.6B) and
 1.1 GB (1.7B). If a card runs out of memory, use `--batch 4`.
 
 The loss covers the assistant completion only: examples are passed to trl's `SFTTrainer` as

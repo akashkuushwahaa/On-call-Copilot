@@ -2,6 +2,8 @@
 # The single install path (local k3d via dev-up.sh, and EC2 user_data).
 # Env: IMAGE_PREFIX (e.g. "ghcr.io/owner/" or "" for local images), TAG, ENV_FILE,
 #      KUBECTL (default "kubectl"; may be "k3s kubectl"). helm must reach the same cluster (KUBECONFIG).
+#      OLLAMA_ENABLED (optional; "false" = no trained GGUF, triage uses the LLM model). Unset keeps the chart default.
+#      Setting false on an install that has Ollama deletes its PVC and the loaded weights.
 set -euo pipefail
 
 IMAGE_PREFIX="${IMAGE_PREFIX-}"
@@ -60,7 +62,8 @@ echo "==> oncall-copilot into copilot"
 existed=0
 k -n copilot get deploy/oncall-copilot >/dev/null 2>&1 && existed=1
 helm upgrade --install oncall-copilot charts/oncall-copilot -n copilot \
-  --set image.repository="${IMAGE_PREFIX}oncall-copilot" --set image.tag="$TAG" --wait --timeout 5m
+  --set image.repository="${IMAGE_PREFIX}oncall-copilot" --set image.tag="$TAG" \
+  ${OLLAMA_ENABLED:+--set ollama.enabled=$OLLAMA_ENABLED} --wait --timeout 5m
 [ "$existed" = 0 ] || k -n copilot rollout restart deploy/oncall-copilot
 
 echo "==> demo into demo"

@@ -158,6 +158,9 @@ def test_resume_reuses_good_rows_and_retries_errored(tmp_path, monkeypatch, caps
 
     llms.update(a=Llm("oom", "oom", "oom"), b=Llm())  # same label, other model: not reused
     llms["c"] = llms.pop("a")
+    (out / "notes.md").write_text("- run note\n")
     triage_compare.main(["--models", "ft=c,big=b", "--out", str(out)])
     assert llms["c"].answers == []
-    assert "Ship fine-tuned as default: yes" in (tmp_path / "eval" / "TRIAGE.md").read_text()
+    md = (tmp_path / "eval" / "TRIAGE.md").read_text()
+    assert "Ship fine-tuned as default: yes" in md
+    assert md.endswith("- run note\n")

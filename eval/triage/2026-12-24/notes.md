@@ -1,0 +1,1 @@
+- 2026-12-24 run: Gemini hit a per-minute 429 at row 18. The run was resumed into the same results dir and is complete.
