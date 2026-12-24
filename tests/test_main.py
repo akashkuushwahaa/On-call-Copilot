@@ -43,10 +43,10 @@ def test_run_resume_adds_langfuse_tags(fake_redis, monkeypatch):
     assert seen["m"] == {"langfuse_tags": ["bad_image", "rollback"]}
 
 
-def test_make_llm_ollama_disables_thinking():
+def test_make_llm_ollama_sends_no_think_flag():
     llm = main.make_llm("ollama:oncall-triage:0.6b")
     assert type(llm).__name__ == "ChatOllama" and llm.model == "oncall-triage:0.6b"
-    assert llm.reasoning is False and llm.temperature == 0
+    assert llm.reasoning is None and llm.temperature == 0  # any think flag changes the trained prompt
     assert llm.client_kwargs == {"timeout": 60}  # a hung model must not stall the single worker
 
 

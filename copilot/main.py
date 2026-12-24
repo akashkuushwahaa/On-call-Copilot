@@ -62,8 +62,9 @@ def make_timeout_resume(rt):
 
 def make_llm(model: str) -> BaseChatModel:
     # Bounded calls: with no timeout one hung request stalls the single worker forever.
-    if model.startswith("ollama:"):  # server comes from OLLAMA_HOST; thinking off, as in training
-        return init_chat_model(model, temperature=0, reasoning=False, client_kwargs={"timeout": 60})
+    if model.startswith("ollama:"):  # server comes from OLLAMA_HOST
+        # No `reasoning`: think:false makes Ollama alter the prompt, and the fine-tune's Modelfile has no thinking.
+        return init_chat_model(model, temperature=0, client_kwargs={"timeout": 60})
     return init_chat_model(model, timeout=60, max_retries=5, temperature=0)
 
 
