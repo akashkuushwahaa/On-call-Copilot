@@ -20,6 +20,27 @@ uv run python -m eval.replay          # needs only GOOGLE_API_KEY; the CI gate
 
 The CI replay gate is configured; its first CI run is pending (it needs the `GOOGLE_API_KEY` repo secret).
 
+## Triage model comparison
+
+A fine-tuned Qwen3 0.6B ([finetune/README.md](finetune/README.md)) against Gemini on 30 held-out alerts,
+2026-12-24. Details and all notes: [eval/TRIAGE.md](eval/TRIAGE.md).
+
+| model | n | correct | accuracy | p50 latency (s) | errors | cost |
+|---|---|---|---|---|---|---|
+| ft (`oncall-triage:0.6b`) | 30 | 29 | 96.7% | 0.55 | 0 | $0 (local CPU) |
+| big (`gemini-3.5-flash-lite`) | 30 | 24 | 80.0% | 0.90 | 0 | n/a (Gemini free tier, $0 billed) |
+| ft1.7 (`oncall-triage:1.7b`) | 30 | 27 | 90.0% | 1.32 | 0 | $0 (local CPU) |
+| base (`qwen3:0.6b`) | 30 | 15 | 50.0% | 7.68 | 0 | $0 (local CPU) |
+
+Ship fine-tuned as default: **yes**. The chart now sets `ollama.enabled: true`. The weights are not committed, so
+load them with `scripts/load-triage-model.sh` after installing; until then triage falls back to `unknown`.
+
+- Demo alert text is templated. About half the baseline alerts equal an eval alert except for the pod hash,
+  fingerprint and time. The held-out score measures recognition of known demo alert templates, not generalisation
+  to unseen alerts.
+- This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the
+  end-to-end category accuracy in [eval/REPORT.md](eval/REPORT.md).
+
 ## Quickstart (local k3d)
 
 ### Prerequisites

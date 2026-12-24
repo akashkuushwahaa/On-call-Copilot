@@ -70,8 +70,7 @@ def invalid_category():
         return e
 
 
-@pytest.mark.parametrize("exc", [invalid_category(), OutputParserException("not json"),
-                                 json.JSONDecodeError("bad", "{", 0)])
+@pytest.mark.parametrize("exc", [invalid_category(), OutputParserException("not json")])
 def test_bad_output_is_a_miss(exc):
     rows = []
     out = compare({"ft": Llm(exc)}, [alert(1)], on_row=rows.append)
@@ -80,7 +79,7 @@ def test_bad_output_is_a_miss(exc):
 
 
 @pytest.mark.parametrize("exc", [ConnectionError("refused"), TimeoutError("60s"), RuntimeError("429 quota"),
-                                 RuntimeError("503 unavailable")])
+                                 RuntimeError("503 unavailable"), json.JSONDecodeError("bad", "{", 0)])
 def test_provider_failure_is_an_error(exc):
     out = compare({"ft": Llm(exc)}, [alert(1)])
     assert (out["ft"]["n"], out["ft"]["errors"]) == (0, 1)
@@ -98,6 +97,8 @@ def test_render_has_ship_line():
     assert ship + "inconclusive (provider errors)" in render({"ft": stats(27), "big": stats(5, errors=25, n=5)})
     assert ship + "inconclusive (provider errors)" in render({"ft": stats(29, errors=1, n=29), "big": stats(28)})
     assert "inconclusive" in render({"ft": stats(27)})
+    assert ship + "inconclusive (nothing scored)" in render({"ft": stats(0, n=0), "big": stats(0, n=0)})
+    assert "## Notes" in render({"ft": stats(27)})
     assert "| big | 0/30 | 0 | - | - | 30 |" in render({"big": stats(0, errors=30, n=0)})
 
 
@@ -144,6 +145,8 @@ def test_resume_reuses_good_rows_and_retries_errored(tmp_path, monkeypatch, caps
     triage_compare.main(argv)
     assert "inconclusive (provider errors)" in (tmp_path / "eval" / "TRIAGE.md").read_text()
     assert str(out) in capsys.readouterr().err  # tells the user how to resume
+    md = (tmp_path / "eval" / "TRIAGE.md").read_text()
+    assert "- Results: eval/run\n" in md and "- Latency:" in md
 
     llms.update(a=Llm(), b=Llm("oom", "oom"))  # an extra call would pop from an empty list and be an error
     triage_compare.main(argv)

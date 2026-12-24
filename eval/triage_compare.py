@@ -6,6 +6,7 @@ already answered are reused, errored and not-run ones retried."""
 import argparse
 import json
 import platform
+import re
 import statistics
 import subprocess
 import sys
@@ -22,7 +23,24 @@ from copilot.models import Alert
 from eval.live import ROOT, Clock, _iso
 
 # The model answered, but badly: a miss. Any other exception is a provider/transport error.
-BAD_OUTPUT = (OutputParserException, ValidationError, json.JSONDecodeError)
+BAD_OUTPUT = (OutputParserException, ValidationError)
+
+NOTES = [
+    "## Notes",
+    "",
+    ("- Demo alert text is templated. About half the baseline alerts equal an eval alert except for the pod hash, "
+     "fingerprint and time. The held-out score measures recognition of known demo alert templates, not "
+     "generalisation to unseen alerts."),
+    ("- This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the "
+     "end-to-end category accuracy in `eval/REPORT.md`."),
+    ("- The base `qwen3:0.6b` row ran with Ollama's default thinking behaviour. The copilot sends no think flag, "
+     "because `think:false` made Ollama alter the fine-tune's prompt."),
+    ("- Latency is laptop CPU. The first call per Ollama model includes model load. Gemini latencies include any "
+     "client retry backoff."),
+    ("- 2026-12-24 run: Gemini hit a per-minute 429 at row 18. The run was resumed into the same results dir and "
+     "is complete."),
+    "- `triage_fallbacks` (in eval metrics) is a proxy: a genuine unknown/0.0 answer would also count.",
+]
 
 
 class _Recorder:
@@ -99,16 +117,20 @@ def render(rows: dict) -> str:
         verdict = "inconclusive (needs both ft and big)"
     elif ft["errors"] or big["errors"]:
         verdict = "inconclusive (provider errors)"
+    elif not (ft["n"] and big["n"]):
+        verdict = "inconclusive (nothing scored)"
     else:
         verdict = "yes" if ft["correct"] >= big["correct"] - 1 else "no"
-    return "\n".join([*lines, "", f"Ship fine-tuned as default: {verdict}", ""])
+    return "\n".join([*lines, "", f"Ship fine-tuned as default: {verdict}", "", *NOTES, ""])
 
 
 def _ollama_version() -> str:
     try:
-        return subprocess.run(["ollama", "--version"], check=False, capture_output=True, text=True, timeout=30).stdout.strip() or "?"
+        text = subprocess.run(["ollama", "--version"], check=False, capture_output=True, text=True, timeout=30).stdout
     except (OSError, subprocess.TimeoutExpired):
         return "?"
+    found = re.search(r"\d+\.\d+\.\d+", text)  # with no server running the output is warnings plus the client version
+    return found.group() if found else "?"
 
 
 def main(argv=None) -> int:
@@ -137,11 +159,17 @@ def main(argv=None) -> int:
     stats = compare(models, alerts, on_row=write, done=done)
     if any(s["errors"] for s in stats.values()):
         print(f"some rows are unfinished; retry them with --out {out}", file=sys.stderr)
+    results = out.resolve()
+    if results.is_relative_to(ROOT):
+        results = results.relative_to(ROOT)
     header = [f"# Triage comparison ({date})", "",
+              f"- Results: {results.as_posix()}",
               f"- Host CPU: {platform.processor() or platform.machine()}",
               f"- Ollama: {_ollama_version()}",
               *(f"- {label}: `{m}`" for label, m in specs.items()),
-              f"- Alerts: {len(alerts)} held-out recordings", "", ""]
+              f"- Alerts: {len(alerts)} held-out recordings",
+              "- Latency: the first call per Ollama model includes a cold load; Gemini latency includes retry backoff",
+              "", ""]
     md = "\n".join(header) + render(stats)
     (ROOT / "eval" / "TRIAGE.md").write_text(md, encoding="utf-8")
     print(md)

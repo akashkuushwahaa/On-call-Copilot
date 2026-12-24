@@ -19,3 +19,4 @@ backend.hcl
 *.tfplan
 tfplan
 crash.log
+unsloth_compiled_cache/

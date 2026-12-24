@@ -27,8 +27,9 @@ python finetune/train.py --base unsloth/Qwen3-1.7B --name qwen3-1.7b   # referen
 ```
 
 Options: `--epochs 3 --lr 2e-4 --r 16 --max-seq 1024 --batch 8`. The base loads in 4-bit.
-On a 6 GB card, 0.6B should need about 2-3 GB and 1.7B about 3-5 GB (estimates, not yet measured).
-If 1.7B runs out of memory, use `--batch 4`.
+Measured on an RTX 4050 (6 GB): 0.6B and 1.7B both trained at the default batch (VRAM use was not recorded).
+3 epochs on 540 train / 60 val rows gave `val_accuracy` 1.0 for both. The Q4_K_M GGUF is 397 MB (0.6B) and
+1.1 GB (1.7B). If a card runs out of memory, use `--batch 4`.
 
 The loss covers the assistant completion only: examples are passed to trl's `SFTTrainer` as
 `prompt`/`completion` pairs with `completion_only_loss=True`. Thinking is off, and the empty
@@ -49,3 +50,11 @@ WSL, copy the `gguf` folder to the Windows repo first.) From the repo root:
 ollama create oncall-triage:0.6b -f finetune/outputs/qwen3-0.6b/gguf/Modelfile
 ollama create oncall-triage:1.7b -f finetune/outputs/qwen3-1.7b/gguf/Modelfile
 ```
+
+## Running the models
+
+- **CPU only:** Ollama on Windows picked up the GPU through Vulkan. For CPU numbers, as in
+  [eval/TRIAGE.md](../eval/TRIAGE.md), set `OLLAMA_VULKAN=0` and `CUDA_VISIBLE_DEVICES=-1` before the Ollama server
+  starts.
+- **No think flag:** the client sends none for `ollama:` models. `think:false` made Ollama alter the trained
+  prompt (347 prompt tokens instead of 343) and the model answered in markdown.

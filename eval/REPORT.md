@@ -2,6 +2,8 @@
 
 env: k3d · model: google_genai:gemini-3.5-flash-lite · date: 2026-12-23 · runs: 3
 
+Triage step alone, fine-tuned model against Gemini: [TRIAGE.md](TRIAGE.md).
+
 ## Environment
 
 - **Cluster:** k3d on a laptop, demo app (`frontend → orders → inventory → postgres`).
