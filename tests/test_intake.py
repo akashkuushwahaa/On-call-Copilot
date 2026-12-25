@@ -20,6 +20,19 @@ def test_empty_watch_list_means_all_namespaces():
     assert len(parse_alertmanager(PAYLOAD, ())) == 2
 
 
+def test_secrets_are_redacted_at_intake():
+    alert = {"status": "firing", "fingerprint": "s", "labels": {"namespace": "demo"},
+             "annotations": {"description": "password=hunter2"}}
+    a = parse_alertmanager({"alerts": [alert]}, ())[0]
+    assert a.annotations["description"] == "password=[REDACTED]"
+
+
+def test_rejected_webhook_is_logged_without_the_token(client, caplog):
+    client.post("/alerts", json=PAYLOAD, headers={"Authorization": "Bearer wr0ngsecret"})
+    assert "rejected /alerts: missing or wrong bearer token" in caplog.text
+    assert "wr0ngsecret" not in caplog.text and "t0ken" not in caplog.text
+
+
 def test_duplicate_fingerprint_is_queued_once():
     r = fakeredis.FakeRedis()
     a = parse_alertmanager(PAYLOAD, ("demo",))[0]

@@ -5,6 +5,7 @@ import logging
 import redis
 from fastapi import APIRouter, HTTPException, Request
 
+from copilot.evidence import redact
 from copilot.models import Alert
 
 router = APIRouter()
@@ -15,15 +16,15 @@ def parse_alertmanager(payload: dict, watch_namespaces: tuple[str, ...]) -> list
     out = []
     for a in payload.get("alerts", []):
         if not isinstance(a, dict) or not a.get("fingerprint") or not isinstance(a.get("labels", {}), dict):
-            log.warning("skipping malformed alert entry: %r", a)
+            log.warning("skipping malformed alert entry: %s", redact(repr(a)))
             continue
-        labels = a.get("labels", {})
+        labels = {k: redact(v) for k, v in a.get("labels", {}).items()}
         ns = labels.get("namespace", "")
         if a.get("status") != "firing" or (watch_namespaces and ns not in watch_namespaces):
             continue
         out.append(Alert(
             fingerprint=a["fingerprint"], alertname=labels.get("alertname", ""), namespace=ns,
-            pod=labels.get("pod"), labels=labels, annotations=a.get("annotations", {}),
+            pod=labels.get("pod"), labels=labels, annotations={k: redact(v) for k, v in a.get("annotations", {}).items()},
             starts_at=a.get("startsAt", ""),
         ))
     return out
@@ -46,6 +47,7 @@ async def post_alerts(request: Request) -> dict:
     auth, want = request.headers.get("authorization", ""), f"Bearer {s.webhook_token}"
     # bytes: compare_digest raises on non-ASCII str
     if not s.webhook_token or not hmac.compare_digest(auth.encode(), want.encode()):
+        log.warning("rejected /alerts: missing or wrong bearer token")
         raise HTTPException(401, "missing or invalid bearer token")
     try:
         payload = await request.json()
