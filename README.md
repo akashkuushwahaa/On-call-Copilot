@@ -6,48 +6,53 @@ that must quote that evidence verbatim, checks the quotes, and posts the result 
 
 ## Eval results
 
-Live run of 2026-12-23: k3d demo app, `gemini-3.5-flash-lite`, 10 faults × 3 runs.
-Details, baseline comparison, misses and limits: [eval/REPORT.md](eval/REPORT.md).
-The live eval used Gemini for triage; the fine-tuned triage default has not been run end to end.
+Live run v2 of 2026-12-24: k3d demo app, fine-tuned triage on in-cluster Ollama, `gemini-3.5-flash-lite` for
+diagnosis, 10 faults × 3 runs. Details, the v1 run, misses and limits: [eval/REPORT.md](eval/REPORT.md).
+The diagnose prompt gained the spec's category definitions after the v1 misses, so v2 is a new run, not a held-out test.
 
-| category accuracy | action accuracy | evidence precision | executed fixes resolved | time to diagnosis p50 |
-|---|---|---|---|---|
-| 93 % | 80 % | 100 % | 18/18 | 16.7 s |
+| run | category accuracy | action accuracy | evidence precision | executed fixes resolved | time to diagnosis p50 |
+|---|---|---|---|---|---|
+| v2 (2026-12-24, fine-tuned triage) | 100 % | 83 % | 100 % | 19/19 | 14.8 s |
+| v1 (2026-12-23, Gemini triage) | 93 % | 80 % | 100 % | 18/18 | 16.7 s |
 
 ```bash
 uv run python -m eval.live --runs 3   # needs the k3d stack up; takes hours
 uv run python -m eval.replay          # needs only GOOGLE_API_KEY; the CI gate
 ```
 
-The CI replay gate is configured; its first CI run is pending (it needs the `GOOGLE_API_KEY` repo secret).
+The CI replay gate runs on every push (it needs the `GOOGLE_API_KEY` repo secret). First green run on main: category
+accuracy 0.933, evidence precision 1.000, action accuracy 0.733 (threshold 0.70).
 
 ## Triage model comparison
 
 A fine-tuned Qwen3 0.6B ([finetune/README.md](finetune/README.md)) against Gemini on 30 held-out alerts,
-2026-12-24. Latency is laptop CPU; it includes cold load and Gemini retries.
-Details and all notes: [eval/TRIAGE.md](eval/TRIAGE.md).
+2026-12-24 (v2 model, with an `unknown` class). Latency is laptop CPU; it includes cold load and Gemini retries.
+Details and all notes: [eval/TRIAGE.md](eval/TRIAGE.md). The v1 run is kept at
+[eval/triage/2026-12-24/TRIAGE.md](eval/triage/2026-12-24/TRIAGE.md).
 
 | model | n | correct | accuracy | p50 latency (s) | errors | cost |
 |---|---|---|---|---|---|---|
-| ft (`oncall-triage:0.6b`) | 30 | 29 | 96.7% | 0.55 | 0 | $0 (local CPU) |
-| big (`gemini-3.5-flash-lite`) | 30 | 24 | 80.0% | 0.90 | 0 | n/a (Gemini free tier, $0 billed) |
-| ft1.7 (`oncall-triage:1.7b`) | 30 | 27 | 90.0% | 1.32 | 0 | $0 (local CPU) |
-| base (`qwen3:0.6b`) | 30 | 15 | 50.0% | 7.68 | 0 | $0 (local CPU) |
+| ft (`oncall-triage:0.6b-v2`) | 30 | 30 | 100.0% | 0.71 | 0 | $0 (local CPU) |
+| big (`gemini-3.5-flash-lite`) | 30 | 23 | 76.7% | 2.21 | 0 | n/a (Gemini free tier, $0 billed) |
+| base (`qwen3:0.6b`) | 30 | 15 | 50.0% | 8.52 | 0 | $0 (local CPU) |
+
+On 51 held-out kube-prometheus-stack alerts (rule groups never seen in training) the v2 fine-tune answered
+`unknown` for 50 (98.0%), which hands them to Gemini; the v1 model did so for 4.
 
 Ship fine-tuned as default: **yes**. The chart now sets `ollama.enabled: true`. The weights are not committed, so
 see [Bring the stack up](#2-bring-the-stack-up) for installing with or without them.
 
 Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free tier; no paid-tier price was computed.
 
-- Demo alert text is templated: 360 of 600 training examples match an eval alert except pod name, fingerprint,
+- Demo alert text is templated: 360 of the 600 demo-fault training examples (660 with the unknown class) match an eval alert except pod name, fingerprint,
   time and measured values. The held-out score measures recognition of known demo alert templates, not
   generalisation to unseen alerts.
-- **Demo only.** The fine-tune knows only the demo's 10 alert rules: no `unknown` class, constant 0.9 confidence.
-  On other clusters set `ollama.enabled=false` (or `OLLAMA_ENABLED=false`). Alerts longer than the 1024-token
+- **Demo faults only.** The fine-tune classifies the demo's 10 alert rules and answers `unknown` for anything
+  else. `unknown` means "defer to the big model", not "nothing is wrong". Alerts longer than the 1024-token
   context may be truncated.
-- If the triage model fails, the big model does triage (spec §7.2) and the copilot logs it. The
-  confidence-threshold half of §7.2 cannot fire, because the fine-tune always answers 0.9. `triage_fallbacks` in
-  eval metrics now means both triage models failed.
+- If the triage model fails, answers `unknown`, or is below 0.5 confidence, the big model does triage (spec §7.2)
+  and the copilot logs which model triaged. The fine-tune still answers 0.9 for every class, so in practice its
+  `unknown` answer is what triggers the fallback. `triage_fallbacks` in eval metrics means both triage models failed.
 - This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the
   end-to-end category accuracy in [eval/REPORT.md](eval/REPORT.md).
 
@@ -128,6 +133,8 @@ python chaos/inject.py bad_deploy_crash --revert
 (default 180), never while another is active, and reverts it itself after `chaos.revertAfterMinutes` (default 45) if
 nobody fixed it. It is off by default and does not post to Discord: the copilot's own incident messages are the only ones.
 Leave `chaos.enabled=false` while running `eval/live.py`; both inject faults.
+Verified live on k3d (2026-12-24): tick 1 injected `slow_dependency` and recorded it in ConfigMap `chaos-state`; tick 2
+reverted it.
 
 All scripts honor `KUBECTL` (for example `KUBECTL="k3s kubectl"` on a k3s node).
 
@@ -393,10 +400,9 @@ k3d, 2026-12-22 (AWS was not run for plan 2):
 
 Accuracy is measured in [eval/REPORT.md](eval/REPORT.md); no prompt was tuned against the eval.
 
-- **Remaining model misses** (live eval, 2026-12-23, 3 runs per fault):
-  - `dependency_down`: category right 3/3, but action `none` instead of `scale_up inventory`.
-  - `resource_exhaustion`: one run labelled `dependency_down`; the other two chose `none` instead of `restart`.
-  - `disk_pressure`: one run labelled `resource_exhaustion`.
+- **Remaining model misses** (live eval v2, 2026-12-24, 3 runs per fault): all are `none` where a fix was expected.
+  - `resource_exhaustion`: category right 3/3, but `none` instead of `restart` all three times.
+  - `oom` (1 of 3) and `dependency_down` (1 of 3).
 - **Gemini free tier is the bottleneck.** `gemini-flash-latest` (resolved to `gemini-3.8-flash`) has a
   free-tier quota of 20 requests/day per model, and each incident costs 2 calls (triage + diagnose), so one
   smoke run plus retries used it up (429 `RESOURCE_EXHAUSTED`). `gemini-3.5-flash` answered, but with

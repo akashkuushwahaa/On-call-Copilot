@@ -4,6 +4,52 @@ env: k3d · model: google_genai:gemini-3.5-flash-lite · date: 2026-12-23 · run
 
 Triage step alone, fine-tuned model against Gemini: [TRIAGE.md](TRIAGE.md).
 
+## v2 live run (2026-12-24)
+
+**Prompt definitions added after v1 misses; v2 is a new live run.** The diagnose prompt gained the spec §8.1
+category definitions after the v1 misses below were seen, so v2 is not a held-out test of that change. The
+definitions are the spec's text, not wording fitted to the recordings. Everything from "Environment" down is the
+v1 run, unchanged.
+
+What changed since v1:
+- Triage runs on the fine-tuned model in-cluster (`ollama:oncall-triage:0.6b`, the v2 weights with the `unknown`
+  class, Ollama id `a89005fdbe22`), with Gemini as the fallback. v1 used Gemini for triage.
+- The diagnose prompt carries the spec §8.1 category definitions.
+- Logs are redacted before the LLM, and the webhook needs a bearer token.
+
+| metric | v1 (2026-12-23) | v2 (2026-12-24) |
+|---|---|---|
+| n | 30 | 30 |
+| failures | 0 | 0 |
+| triage_fallbacks | n/a (Gemini triage) | 0 |
+| category_accuracy | 0.933 | 1.000 |
+| evidence_precision | 1.000 | 1.000 |
+| action_accuracy | 0.800 | 0.833 |
+| fix_resolution_rate | 1.000 (18/18) | 1.000 (19/19) |
+| ttd_p50_s | 16.7 | 14.8 |
+| ttd_p95_s | 26.4 | 23.7 |
+| e2e_p50_s | 127.4 | 120.9 |
+
+| fault | v1 category / action | v2 category / action |
+|---|---|---|
+| oom | 3 / 3 | 3 / 2 |
+| dependency_down | 3 / 0 | 3 / 2 |
+| resource_exhaustion | 2 / 0 | 3 / 0 |
+| disk_pressure | 2 / 3 | 3 / 3 |
+| the other 6 faults | 3 / 3 each | 3 / 3 each |
+
+- The fine-tuned triage agreed with the fault on all 30 incidents, and no incident fell back to Gemini.
+- Remaining misses (all `none` where a fix was expected; the model's raw answer was already `none`, so the verifier
+  did not downgrade them):
+  - `resource_exhaustion` 0/3: category right, root cause "too many clients", but no `restart` of the alerting pod.
+  - `oom` run 3 and `dependency_down` run 1.
+- One run moves a per-fault score by a third, so the per-fault changes are within run-to-run variance. The
+  disk_pressure and resource_exhaustion category gains match what the definitions target; the action misses did not move.
+- Collected 2026-12-24 to 2026-12-25 over 4 resumes (memory reaper, one session end). Twice an interrupted run left a
+  config fault injected, which `chaos/inject.py --reset` does not undo; it was reverted by hand with
+  `--revert` before resuming. `meta.json` dates the scoring step 2026-12-25.
+- Raw data: `eval/runs/2026-12-24-v2/` (with its recordings). Replay and the CI gate still use the v1 recordings.
+
 ## Environment
 
 - **Cluster:** k3d on a laptop, demo app (`frontend → orders → inventory → postgres`).

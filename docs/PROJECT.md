@@ -3,7 +3,7 @@
 The living record of this project: what it is, how it works, what's proven, and how to present it.
 **Update it at the end of every plan** (see [How to update](#how-to-update-this-file)).
 
-Last updated: 2026-12-24, after Plan 4's triage comparison and ship decision (merged and pushed).
+Last updated: 2026-12-25, after Plan 5's v2 live eval (on branch `plan-5-gaps`, not merged yet).
 Interview preparation: [ON_CALL_COPILOT_INTERVIEW.md](ON_CALL_COPILOT_INTERVIEW.md).
 
 ---
@@ -34,6 +34,7 @@ verbatim, and no cluster write happens without a human approval. Code, RBAC and 
 | Plan 2 | Fix-with-approval: rollback / restart / scale-up behind Discord Approve/Reject, durable approvals, guards, RBAC | ✅ Merged 2026-12-22, live on k3d |
 | Plan 3 | Eval: 10-fault catalog, chaos CronJob, live eval harness, replay CI gate, published numbers | ✅ Merged and pushed 2026-12-24; replay CI gate passed its first CI run (2026-12-24) |
 | Plan 4 | Fine-tune: QLoRA Qwen3-0.6B triage model served by in-cluster Ollama, compared against Gemini | ✅ Merged and pushed 2026-12-24; shipped as default triage, live on k3d |
+| Plan 5 | Close the known gaps: redaction, webhook auth, incident lifecycle, triage fallback, category definitions, `unknown` class, v2 live eval | 🟡 Done on branch `plan-5-gaps` (274 tests); awaiting final review and merge |
 
 **Plan 3, part by part (2026-12-23):**
 
@@ -194,13 +195,36 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
 - The live run found and fixed 3 serving bugs: Ollama's `think:false` changed the prompt (347 vs 343 tokens,
   markdown output); Ollama silently used the GPU through Vulkan; a 4096-token context OOM-killed the pod at 1 Gi.
 
+**Plan 5 gap fixes and v2 live eval (2026-12-24; full report in `eval/REPORT.md`):**
+- Fixed every source-review gap in the table below, plus: the fine-tune gained an `unknown` class, the graph logs which
+  model triaged and falls back to Gemini on `unknown` or confidence < 0.5, and the diagnose prompt carries the spec's
+  category definitions.
+- Triage v2 (`oncall-triage:0.6b-v2`, 594 train / 66 val): 30/30 on the held-out demo alerts (Gemini 23/30), and
+  `unknown` for 50 of 51 held-out kube-prometheus-stack alerts (v1 model: 4/51).
+- v2 live eval on k3d with the fine-tuned triage in the loop (30 runs). It is a new run, not a held-out test: the
+  definitions were added after the v1 misses.
+
+| Metric | v1 (2026-12-23) | v2 (2026-12-24) |
+|---|---|---|
+| Category accuracy | 0.933 | 1.000 |
+| Action accuracy | 0.80 | 0.833 |
+| Evidence precision | 1.0 | 1.0 |
+| Executed fixes that resolved | 18/18 | 19/19 |
+| Triage fallbacks to Gemini | n/a | 0 |
+| Time to diagnosis p50 | 16.7 s | 14.8 s |
+
+- Remaining misses are all `none` where a fix was expected: `resource_exhaustion` 0/3, `oom` 1/3, `dependency_down` 1/3.
+- Live checks: Alertmanager delivers with the bearer token (no token or wrong token: 401); one chaos CronJob tick
+  injected and the next reverted a fault.
+
 **Quality gates at the Plan 2 merge:** 89 tests, ruff, RBAC policy check, a per-task code review, and a final whole-branch review
 before each merge.
 
-**Honest gaps** (from the README's Known gaps): the eval's remaining model misses are `dependency_down` and
-`resource_exhaustion` actions and one `disk_pressure` label (`eval/REPORT.md`); the Gemini free tier is the bottleneck.
+**Honest gaps** (from the README's Known gaps): the v2 eval's remaining model misses are the `resource_exhaustion`
+action (0/3) and one each of `oom` and `dependency_down` (`eval/REPORT.md`); the Gemini free tier is the bottleneck.
 
-**Gaps found in a source review on 2026-12-22** (by reading, not reproduced live):
+**Gaps found in a source review on 2026-12-22** (by reading, not reproduced live). All fixed in Plan 5 (2026-12-24);
+the replicas row was resolved by the `Recreate` strategy (one pod, one consumer), not by `XAUTOCLAIM`:
 
 | Gap | Where | Recommended improvement |
 |---|---|---|
@@ -247,9 +271,10 @@ Use 3–4 of these.
   action accuracy, 100 % evidence precision**, with a CI replay gate on those metrics (passing in CI). The eval caught three bugs and a
   reliability gap; fixing them cut failed runs from 8/30 to 0 and doubled action accuracy (40 % → 80 %).
 - Fine-tuned **Qwen3-0.6B with QLoRA** on alerts harvested from live chaos runs, served on CPU by in-cluster
-  **Ollama** in 1 GiB. On 30 held-out demo alerts it triaged **29/30 vs Gemini's 24/30** at 0.55 s p50 and $0,
-  and shipped as the default triage with automatic fallback to Gemini. *(Say "demo alerts": the alert text is
-  templated, so this is not a generalisation claim.)*
+  **Ollama** in 1 GiB. On 30 held-out demo alerts it triaged **30/30 vs Gemini's 23/30** at 0.71 s p50 and $0,
+  and answers `unknown` (handing off to Gemini) for **50/51 unseen kube-prometheus-stack alerts**. Shipped as the
+  default triage; a 30-run live eval with it in the loop scored 100 % category and 83 % action accuracy.
+  *(Say "demo alerts": the alert text is templated, so this is not a generalisation claim.)*
 
 ## 10. Portfolio blurb
 
@@ -286,11 +311,12 @@ Use 3–4 of these.
 
 - **Plan 3, eval:**
   - Done: hardening, the 10-fault catalog, scoring, the live harness, the replay CI gate, the chaos CronJob and the published REPORT.
-  - Left: the `dependency_down` and `resource_exhaustion` action misses.
+  - Left: the `resource_exhaustion` action miss (Plan 5's v2 run fixed `dependency_down` 2/3 and all category misses).
 - **Plan 4, fine-tune:**
   - Done: harvest, dataset, training, Ollama serving, comparison (ship: yes) and the live k3d checks.
   - Left: optionally publish the GGUF to Hugging Face (needs the owner's OK),
-    which would also let AWS use it (AWS installs keep Gemini triage until then); add an `unknown` class for non-demo alerts.
+    which would also let AWS use it (AWS installs keep Gemini triage until then). The `unknown` class was added in Plan 5.
+- **Plan 5, gaps:** Done on the branch; left: final review, merge, then the Hugging Face publish.
 - **Presentation:** a demo video, Discord screenshots, public Langfuse trace links, and a portfolio entry.
 
 ## 13. Changelog
@@ -303,6 +329,7 @@ Use 3–4 of these.
 | 2026-12-22 | Plan 3 started: hardening, demo fault switches, ten-fault catalog and eval scoring |
 | 2026-12-23 | Plan 3 eval published: 30 live runs on k3d, category 0.933, action 0.80, evidence precision 1.0; thresholds and replay gate set |
 | 2026-12-24 | Plan 4: QLoRA Qwen3-0.6B triage 29/30 vs Gemini 24/30 on held-out demo alerts; shipped as default triage on in-cluster Ollama with Gemini fallback; 227 tests |
+| 2026-12-24 | Plan 5: source-review gaps fixed (redaction, webhook auth, crash-safe incident ids, async Redis, dedupe clear); triage v2 with `unknown` class (50/51 non-demo alerts deferred); v2 live eval category 1.0, action 0.833 with fine-tuned triage; 274 tests |
 
 ---
 
