@@ -52,8 +52,8 @@ Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free t
   else. `unknown` means "defer to the big model", not "nothing is wrong". Alerts longer than the 1024-token
   context may be truncated.
 - If the triage model fails, answers `unknown`, or is below 0.5 confidence, the big model does triage (spec §7.2)
-  and the copilot logs which model triaged. The fine-tune answers 0.9 for every demo class it answers
-  (`unknown` is 0.0), so in practice the fallback is triggered by `unknown` or a failed call. `triage_fallbacks` in eval
+  and the copilot logs which model triaged. The fine-tune was trained to answer 0.9 for every class,
+  `unknown` included, so in practice the fallback is triggered by an `unknown` answer or a failed call. `triage_fallbacks` in eval
   metrics means both triage models failed.
 - This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the
   end-to-end category accuracy in [eval/REPORT.md](eval/REPORT.md).

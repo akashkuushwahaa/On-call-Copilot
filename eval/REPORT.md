@@ -50,7 +50,7 @@ What changed since v1:
   - `dependency_down` run 1: the raw answer was `scale_up orders` (the caller, not the dependency), and the verifier
     downgraded it to `none`.
 - One run moves a per-fault score by a third, so the per-fault changes are within run-to-run variance. The
-  disk_pressure and resource_exhaustion category gains match what the definitions target; the action misses did not move.
+  disk_pressure and resource_exhaustion category gains match what the definitions target; actions moved for `dependency_down` (0/3 → 2/3) but not for `resource_exhaustion` (0/3).
 - Collected 2026-12-24 to 2026-12-25 over 4 resumes (memory reaper, one session end). Twice an interrupted run left a
   config fault injected, which `chaos/inject.py --reset` does not undo; it was reverted by hand with
   `--revert` before resuming. `meta.json` dates the scoring step 2026-12-25.
