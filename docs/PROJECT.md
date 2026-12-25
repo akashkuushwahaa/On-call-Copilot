@@ -189,7 +189,7 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
 
 - Caveats: demo alert text is templated (360 of 600 training examples match an eval alert except pod name,
   fingerprint, time and values), so this measures recognition of known demo alerts, not generalisation. It is
-  the triage step only; Gemini still diagnoses, and the fine-tuned default has not been run through the full live eval.
+  the triage step only; Gemini still diagnoses, and this comparison was measured before the fine-tuned default went through the full live eval (see the Plan 5 v2 run below).
 - Live on k3d: a `bad_image` alert triaged by in-cluster Ollama (0.72 s warm, 3.17 s cold), pod at 844 Mi under a
   1 Gi limit. With Ollama scaled to 0, triage fell back to Gemini (spec §7.2), verified live.
 - The live run found and fixed 3 serving bugs: Ollama's `think:false` changed the prompt (347 vs 343 tokens,
@@ -210,7 +210,7 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
 | Action accuracy | 0.80 | 0.833 |
 | Evidence precision | 1.0 | 1.0 |
 | Executed fixes that resolved | 18/18 | 19/19 |
-| Triage fallbacks to Gemini | n/a | 0 |
+| Triaged by the fine-tune | n/a (Gemini triage) | 27/30 (3 Ollama errors → Gemini) |
 | Time to diagnosis p50 | 16.7 s | 14.8 s |
 
 - Remaining misses are all `none` where a fix was expected: `resource_exhaustion` 0/3, `oom` 1/3, `dependency_down` 1/3.
@@ -272,7 +272,8 @@ Use 3–4 of these.
   reliability gap; fixing them cut failed runs from 8/30 to 0 and doubled action accuracy (40 % → 80 %).
 - Fine-tuned **Qwen3-0.6B with QLoRA** on alerts harvested from live chaos runs, served on CPU by in-cluster
   **Ollama** in 1 GiB. On 30 held-out demo alerts it triaged **30/30 vs Gemini's 23/30** at 0.71 s p50 and $0,
-  and answers `unknown` (handing off to Gemini) for **50/51 unseen kube-prometheus-stack alerts**. Shipped as the
+  and answers `unknown` (handing off to Gemini) for **50/51 unseen kube-prometheus-stack alerts** (synthetic; they differ from demo alerts on the surface, so
+  this measures "not a demo alert"). Shipped as the
   default triage; a 30-run live eval with it in the loop scored 100 % category and 83 % action accuracy.
   *(Say "demo alerts": the alert text is templated, so this is not a generalisation claim.)*
 
@@ -311,7 +312,7 @@ Use 3–4 of these.
 
 - **Plan 3, eval:**
   - Done: hardening, the 10-fault catalog, scoring, the live harness, the replay CI gate, the chaos CronJob and the published REPORT.
-  - Left: the `resource_exhaustion` action miss (Plan 5's v2 run fixed `dependency_down` 2/3 and all category misses).
+  - Left: the `resource_exhaustion` action miss (Plan 5's v2 run scored `dependency_down` 2/3 and category 30/30; per-fault changes are within run-to-run variance).
 - **Plan 4, fine-tune:**
   - Done: harvest, dataset, training, Ollama serving, comparison (ship: yes) and the live k3d checks.
   - Left: optionally publish the GGUF to Hugging Face (needs the owner's OK),

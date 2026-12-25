@@ -21,7 +21,7 @@ What changed since v1:
 |---|---|---|
 | n | 30 | 30 |
 | failures | 0 | 0 |
-| triage_fallbacks | n/a (Gemini triage) | 0 |
+| triage_fallbacks (both models failed) | n/a (Gemini triage) | 0 |
 | category_accuracy | 0.933 | 1.000 |
 | evidence_precision | 1.000 | 1.000 |
 | action_accuracy | 0.800 | 0.833 |
@@ -38,17 +38,37 @@ What changed since v1:
 | disk_pressure | 2 / 3 | 3 / 3 |
 | the other 6 faults | 3 / 3 each | 3 / 3 each |
 
-- The fine-tuned triage agreed with the fault on all 30 incidents, and no incident fell back to Gemini.
-- Remaining misses (all `none` where a fix was expected; the model's raw answer was already `none`, so the verifier
-  did not downgrade them):
+- Triage: the fine-tune (`oncall-triage:0.6b`, every answer 0.9) triaged 27 of 30 incidents. The other 3 fell back to
+  Gemini because the Ollama call raised: `bad_deploy_crash` run 3 (Gemini 0.95), `bad_deploy_errors` run 1 (0.85) and
+  `cpu_saturation` run 3 (0.95). Gemini triaged all 3 correctly. The in-cluster Ollama pod (limit 1Gi, request 600Mi)
+  shows 4 restarts, last termination `OOMKilled`. The fine-tune never answered `unknown` on a demo alert in this run.
+  `triage_fallbacks` counts only incidents where both models failed, so it reads 0 and does not count these 3; which
+  model triaged is only in the copilot logs.
+- Remaining misses (all `none` where a fix was expected):
   - `resource_exhaustion` 0/3: category right, root cause "too many clients", but no `restart` of the alerting pod.
-  - `oom` run 3 and `dependency_down` run 1.
+    The raw answer was already `none`, as it was for `oom` run 3.
+  - `dependency_down` run 1: the raw answer was `scale_up orders` (the caller, not the dependency), and the verifier
+    downgraded it to `none`.
 - One run moves a per-fault score by a third, so the per-fault changes are within run-to-run variance. The
   disk_pressure and resource_exhaustion category gains match what the definitions target; the action misses did not move.
 - Collected 2026-12-24 to 2026-12-25 over 4 resumes (memory reaper, one session end). Twice an interrupted run left a
   config fault injected, which `chaos/inject.py --reset` does not undo; it was reverted by hand with
   `--revert` before resuming. `meta.json` dates the scoring step 2026-12-25.
 - Raw data: `eval/runs/2026-12-24-v2/` (with its recordings). Replay and the CI gate still use the v1 recordings.
+
+### Replay of the v2 prompt (local)
+
+Two local runs on 2026-12-24/25 with the new diagnose prompt on the v1 recordings. Both exited 0 against the unchanged
+thresholds (category 0.83, evidence precision 0.90, action 0.70). CI replay of the v2 prompt is pending.
+
+| metric | run A | run B |
+|---|---|---|
+| category_accuracy | 1.000 (30/30) | 0.967 |
+| evidence_precision | not captured | 1.000 |
+| action_accuracy | 0.933 (28/30) | 0.867 |
+| resource_exhaustion action | 1/3 | 0/3 |
+| dependency_down action | not captured | 2/3 |
+| provider failures | not captured | 1 |
 
 ## Environment
 

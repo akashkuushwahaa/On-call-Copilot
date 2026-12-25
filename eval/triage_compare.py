@@ -40,7 +40,7 @@ NOTES = [
     ("- Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free tier; no paid-tier price was "
      "computed."),
     ("- If the triage model fails, answers unknown, or is below 0.5 confidence, the graph asks the big model "
-     "instead (spec §7.2) and logs which model triaged. The fine-tune answers 0.9 for every class, so in practice "
+     "instead (spec §7.2) and logs which model triaged. The fine-tune answers 0.9 for every demo class it answers (unknown is 0.0), so in practice "
      "its unknown answer is what hands an alert to the big model."),
     ("- Unknown set (`--alerts eval/unknown_alerts`): kube-prometheus-stack rule groups held out from training. "
      "Synthetic upstream alerts differ from demo alerts on the surface (runbook_url, labels), so this measures "

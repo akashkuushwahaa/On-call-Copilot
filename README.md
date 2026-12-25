@@ -20,7 +20,8 @@ uv run python -m eval.live --runs 3   # needs the k3d stack up; takes hours
 uv run python -m eval.replay          # needs only GOOGLE_API_KEY; the CI gate
 ```
 
-The CI replay gate runs on every push (it needs the `GOOGLE_API_KEY` repo secret). First green run on main: category
+The CI replay gate runs on pull requests from this repo and on manual dispatch, not on every push (it needs the
+`GOOGLE_API_KEY` repo secret). First green run on main: category
 accuracy 0.933, evidence precision 1.000, action accuracy 0.733 (threshold 0.70).
 
 ## Triage model comparison
@@ -51,8 +52,9 @@ Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free t
   else. `unknown` means "defer to the big model", not "nothing is wrong". Alerts longer than the 1024-token
   context may be truncated.
 - If the triage model fails, answers `unknown`, or is below 0.5 confidence, the big model does triage (spec §7.2)
-  and the copilot logs which model triaged. The fine-tune still answers 0.9 for every class, so in practice its
-  `unknown` answer is what triggers the fallback. `triage_fallbacks` in eval metrics means both triage models failed.
+  and the copilot logs which model triaged. The fine-tune answers 0.9 for every demo class it answers
+  (`unknown` is 0.0), so in practice the fallback is triggered by `unknown` or a failed call. `triage_fallbacks` in eval
+  metrics means both triage models failed.
 - This is the triage step only, from the alert alone. Gemini still does diagnosis. Triage accuracy is not the
   end-to-end category accuracy in [eval/REPORT.md](eval/REPORT.md).
 
@@ -395,14 +397,24 @@ k3d, 2026-12-22 (AWS was not run for plan 2):
   accepts only the copilot pod. Ollama (no auth) accepts only the copilot pod, on port 11434. Egress stays open (Discord, Gemini, Alertmanager). k3s enforces NetworkPolicy;
   other CNIs may not.
 - Redis runs with AOF on a PersistentVolumeClaim, so pending approvals survive a restart.
+- Logs, events and alert text are redacted before the LLM (`redact()` in `copilot/evidence.py`); alert labels and
+  annotations are already redacted at intake. It covers known secret shapes only (key=value passwords and tokens,
+  Bearer, AWS/Google keys, JWT, URL userinfo, PEM), not entropy-based scrubbing.
 
 ## Known gaps
 
-Accuracy is measured in [eval/REPORT.md](eval/REPORT.md); no prompt was tuned against the eval.
+Accuracy is measured in [eval/REPORT.md](eval/REPORT.md); no prompt was fitted to the recordings. The v2 diagnose
+prompt did gain the spec's category definitions after the v1 misses, so v2 is not a held-out test of that change.
 
 - **Remaining model misses** (live eval v2, 2026-12-24, 3 runs per fault): all are `none` where a fix was expected.
   - `resource_exhaustion`: category right 3/3, but `none` instead of `restart` all three times.
   - `oom` (1 of 3) and `dependency_down` (1 of 3).
+- **In-cluster Ollama was OOM-killed 4 times at its 1 GiB limit during the 30-run eval.** Triage then falls back to
+  Gemini (still correct, but slower and uses Gemini quota). Raise the `ollama` memory limit if it recurs.
+- **`dependency_down`: the spec §8.1 hint "scale up the dependency" is not in the prompt's definition.** In run 1 the
+  model proposed `scale_up orders` (the caller) and the verifier blocked it. Adding the hint changes the shipped prompt
+  and would need a v3 eval run.
+- **Which model triaged an incident is only in the logs.** `triage_fallbacks` counts double failures only.
 - **Gemini free tier is the bottleneck.** `gemini-flash-latest` (resolved to `gemini-3.8-flash`) has a
   free-tier quota of 20 requests/day per model, and each incident costs 2 calls (triage + diagnose), so one
   smoke run plus retries used it up (429 `RESOURCE_EXHAUSTED`). `gemini-3.5-flash` answered, but with
