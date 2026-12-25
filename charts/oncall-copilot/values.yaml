@@ -23,8 +23,9 @@ redis:
 # Local triage model (finetune/README.md). After install, load it with scripts/load-triage-model.sh;
 # until then triage falls back to the big model (llmModel).
 ollama:
-  # Demo only: the fine-tune knows just the demo's 10 alert rules (no "unknown" class, constant 0.9 confidence).
-  # On other clusters set enabled=false (or OLLAMA_ENABLED=false). Alerts over the 1024-token context may be truncated.
+  # Demo only: the fine-tune classifies the demo's 10 faults and answers `unknown` for anything else, which hands the
+  # alert to the big model. On other clusters set enabled=false (or OLLAMA_ENABLED=false) to skip that extra call.
+  # Alerts over the 1024-token context may be truncated.
   enabled: true
   image: ollama/ollama:0.40.22
   model: oncall-triage:0.6b
