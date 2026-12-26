@@ -59,7 +59,8 @@ What changed since v1:
 ### Replay of the v2 prompt (local)
 
 Two local runs on 2026-12-24/25 with the new diagnose prompt on the v1 recordings. Both exited 0 against the unchanged
-thresholds (category 0.83, evidence precision 0.90, action 0.70). CI replay of the v2 prompt is pending.
+thresholds (category 0.83, evidence precision 0.90, action 0.70). CI replay of the v2 prompt on main (2026-12-26, run 51896665039) passed: category 0.967, evidence precision
+1.000, action 0.833, 1 provider failure.
 
 | metric | run A | run B |
 |---|---|---|

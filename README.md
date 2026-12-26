@@ -22,7 +22,8 @@ uv run python -m eval.replay          # needs only GOOGLE_API_KEY; the CI gate
 
 The CI replay gate runs on pull requests from this repo and on manual dispatch, not on every push (it needs the
 `GOOGLE_API_KEY` repo secret). First green run on main: category
-accuracy 0.933, evidence precision 1.000, action accuracy 0.733 (threshold 0.70).
+accuracy 0.933, evidence precision 1.000, action accuracy 0.733 (threshold 0.70). With the v2 prompt (2026-12-26):
+category 0.967, evidence precision 1.000, action 0.833.
 
 ## Triage model comparison
 

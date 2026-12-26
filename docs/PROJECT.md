@@ -34,7 +34,7 @@ verbatim, and no cluster write happens without a human approval. Code, RBAC and 
 | Plan 2 | Fix-with-approval: rollback / restart / scale-up behind Discord Approve/Reject, durable approvals, guards, RBAC | ✅ Merged 2026-12-22, live on k3d |
 | Plan 3 | Eval: 10-fault catalog, chaos CronJob, live eval harness, replay CI gate, published numbers | ✅ Merged and pushed 2026-12-24; replay CI gate passed its first CI run (2026-12-24) |
 | Plan 4 | Fine-tune: QLoRA Qwen3-0.6B triage model served by in-cluster Ollama, compared against Gemini | ✅ Merged and pushed 2026-12-24; shipped as default triage, live on k3d |
-| Plan 5 | Close the known gaps: redaction, webhook auth, incident lifecycle, triage fallback, category definitions, `unknown` class, v2 live eval | ✅ Merged 2026-12-26 (276 tests, final whole-branch review clean); CI replay of the v2 prompt pending the push |
+| Plan 5 | Close the known gaps: redaction, webhook auth, incident lifecycle, triage fallback, category definitions, `unknown` class, v2 live eval | ✅ Merged 2026-12-26 (276 tests, final whole-branch review clean); pushed; CI replay of the v2 prompt passed (category 0.967, precision 1.0, action 0.833 vs 0.70) |
 
 **Plan 3, part by part (2026-12-23):**
 
@@ -317,7 +317,7 @@ Use 3–4 of these.
   - Done: harvest, dataset, training, Ollama serving, comparison (ship: yes) and the live k3d checks.
   - Left: optionally publish the GGUF to Hugging Face (needs the owner's OK),
     which would also let AWS use it (AWS installs keep Gemini triage until then). The `unknown` class was added in Plan 5.
-- **Plan 5, gaps:** Done and merged; left: push, CI replay of the v2 prompt, then the Hugging Face publish.
+- **Plan 5, gaps:** Done, merged, pushed; CI replay passed. Next: the Hugging Face publish.
 - **Presentation:** a demo video, Discord screenshots, public Langfuse trace links, and a portfolio entry.
 
 ## 13. Changelog
