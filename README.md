@@ -41,8 +41,8 @@ Details and all notes: [eval/TRIAGE.md](eval/TRIAGE.md). The v1 run is kept at
 On 51 held-out kube-prometheus-stack alerts (rule groups never seen in training) the v2 fine-tune answered
 `unknown` for 50 (98.0%), which hands them to Gemini; the v1 model did so for 4.
 
-Ship fine-tuned as default: **yes**. The chart now sets `ollama.enabled: true`. The weights are not committed, so
-see [Bring the stack up](#2-bring-the-stack-up) for installing with or without them.
+Ship fine-tuned as default: **yes**. The chart now sets `ollama.enabled: true`. The weights are not in git; they are on
+Hugging Face ([oncall-triage-qwen3-0.6b-GGUF](https://huggingface.co/akashkuushwahaa/oncall-triage-qwen3-0.6b-GGUF)) and the in-cluster Ollama pulls them on first start.
 
 Cost per 1k alerts: $0 billed for both the local CPU model and the Gemini free tier; no paid-tier price was computed.
 
@@ -82,15 +82,16 @@ quotes are stripped) and stores them in Secret `oncall-copilot-secrets` in names
 ### 2. Bring the stack up
 
 ```bash
-OLLAMA_ENABLED=false scripts/dev-up.sh   # no trained GGUF: Gemini does triage
+scripts/dev-up.sh                        # Ollama pulls the fine-tune from Hugging Face on first start (397 MB)
+OLLAMA_ENABLED=false scripts/dev-up.sh   # or: no Ollama, Gemini does triage
 
-# or, with a GGUF trained as in finetune/README.md:
-scripts/dev-up.sh
-scripts/load-triage-model.sh finetune/outputs/qwen3-0.6b/gguf/qwen3-0.6b.Q4_K_M.gguf finetune/outputs/qwen3-0.6b/gguf/Modelfile
+# optional, your own GGUF trained as in finetune/README.md (replaces the pulled model):
+scripts/load-triage-model.sh finetune/outputs/qwen3-0.6b-v2/gguf/qwen3-0.6b-v2.Q4_K_M.gguf finetune/outputs/qwen3-0.6b-v2/gguf/Modelfile
 ```
 
-With Ollama enabled and no model loaded, triage falls back to the big model. Keep passing `OLLAMA_ENABLED=false` on
-re-runs if you have no GGUF. Setting it on a cluster that already has Ollama deletes the loaded weights.
+The pull (`ollama.pull`) runs only when Ollama's volume has no `ollama.model` yet, so a loaded model is kept; set
+`ollama.pull=""` to disable it. Until the model is there, or if the pull fails, triage falls back to the big model.
+Setting `OLLAMA_ENABLED=false` on a cluster that already has Ollama deletes the loaded weights.
 
 This creates the k3d cluster `oncall` (traefik disabled), builds `oncall-copilot:dev` and `oncall-demo:dev`,
 imports them into the cluster and runs `scripts/install-stack.sh`, which installs:
@@ -165,8 +166,8 @@ repo at `git_ref`, reads the secrets from SSM Parameter Store into a tmpfs file,
 0600 `mktemp` file and deletes it on exit). Secrets never appear in Terraform state,
 `user_data` or the bootstrap log.
 
-On AWS, triage uses Gemini until there is a way to load the model onto the instance: `user_data` installs with
-`OLLAMA_ENABLED=false`. If you re-run `install-stack.sh` there by hand, set `OLLAMA_ENABLED=false` too.
+On AWS, triage uses Gemini: `user_data` installs with `OLLAMA_ENABLED=false`, because the 4 GiB `c7i-flex.large` is
+already close to full. Without the flag, Ollama (1 GiB) would pull the model from Hugging Face itself. If you re-run `install-stack.sh` there by hand, set `OLLAMA_ENABLED=false` too.
 
 ### Prerequisites
 

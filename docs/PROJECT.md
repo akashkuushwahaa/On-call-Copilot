@@ -3,7 +3,7 @@
 The living record of this project: what it is, how it works, what's proven, and how to present it.
 **Update it at the end of every plan** (see [How to update](#how-to-update-this-file)).
 
-Last updated: 2026-12-26, after Plan 5 was reviewed and merged to `main` (not pushed yet).
+Last updated: 2026-12-26, after the Hugging Face publish of the triage model.
 Interview preparation: [ON_CALL_COPILOT_INTERVIEW.md](ON_CALL_COPILOT_INTERVIEW.md).
 
 ---
@@ -315,9 +315,10 @@ Use 3–4 of these.
   - Left: the `resource_exhaustion` action miss (Plan 5's v2 run scored `dependency_down` 2/3 and category 30/30; per-fault changes are within run-to-run variance).
 - **Plan 4, fine-tune:**
   - Done: harvest, dataset, training, Ollama serving, comparison (ship: yes) and the live k3d checks.
-  - Left: optionally publish the GGUF to Hugging Face (needs the owner's OK),
-    which would also let AWS use it (AWS installs keep Gemini triage until then). The `unknown` class was added in Plan 5.
-- **Plan 5, gaps:** Done, merged, pushed; CI replay passed. Next: the Hugging Face publish.
+  - Published 2026-12-26: [oncall-triage-qwen3-0.6b-GGUF](https://huggingface.co/akashkuushwahaa/oncall-triage-qwen3-0.6b-GGUF); the chart's Ollama pulls it on first start.
+  - The `unknown` class was added in Plan 5.
+- **Plan 5, gaps:** Done, merged, pushed; CI replay passed.
+- **Hugging Face:** Done 2026-12-26. Left: AWS still uses Gemini triage (4 GiB instance).
 - **Presentation:** a demo video, Discord screenshots, public Langfuse trace links, and a portfolio entry.
 
 ## 13. Changelog
@@ -331,6 +332,7 @@ Use 3–4 of these.
 | 2026-12-23 | Plan 3 eval published: 30 live runs on k3d, category 0.933, action 0.80, evidence precision 1.0; thresholds and replay gate set |
 | 2026-12-24 | Plan 4: QLoRA Qwen3-0.6B triage 29/30 vs Gemini 24/30 on held-out demo alerts; shipped as default triage on in-cluster Ollama with Gemini fallback; 227 tests |
 | 2026-12-24 | Plan 5: source-review gaps fixed (redaction, webhook auth, crash-safe incident ids, async Redis, dedupe clear); triage v2 with `unknown` class (50/51 non-demo alerts deferred); v2 live eval category 1.0, action 0.833 with fine-tuned triage; 274 tests |
+| 2026-12-26 | Plan 5 merged and pushed; CI replay of the v2 prompt passed (category 0.967, action 0.833). Triage GGUF published on Hugging Face; the chart's Ollama pulls it on first start, verified on a fresh store (30/30 demo, 50/51 unknown, same as local) and live on k3d |
 
 ---
 

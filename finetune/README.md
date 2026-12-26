@@ -66,3 +66,19 @@ ollama create oncall-triage:1.7b -f finetune/outputs/qwen3-1.7b/gguf/Modelfile
   starts.
 - **No think flag:** the client sends none for `ollama:` models. `think:false` made Ollama alter the trained
   prompt (347 prompt tokens instead of 343) and the model answered in markdown.
+
+## Publish to Hugging Face
+
+The shipped GGUF is [akashkuushwahaa/oncall-triage-qwen3-0.6b-GGUF](https://huggingface.co/akashkuushwahaa/oncall-triage-qwen3-0.6b-GGUF).
+`finetune/hf/` holds what goes next to it: the model card, and the Ollama `template` and `params` (the Modelfile's
+TEMPLATE and PARAMETERs, read by `ollama pull hf.co/...`). Its `.gitattributes` stores `template` and `params` in
+LFS: Ollama 0.40 cannot pull a small file that Hugging Face keeps in git (every redirect stays on huggingface.co and
+ends in a 200 without a Location header). After a retrain, with a write token (`hf auth login`):
+
+```bash
+R=akashkuushwahaa/oncall-triage-qwen3-0.6b-GGUF
+hf upload $R finetune/hf .
+hf upload $R finetune/outputs/qwen3-0.6b-v2/gguf/qwen3-0.6b-v2.Q4_K_M.gguf qwen3-0.6b-v2.Q4_K_M.gguf
+```
+
+Then `ollama pull hf.co/$R:Q4_K_M` into an empty `OLLAMA_MODELS` dir and re-run `eval.triage_compare` on it.
