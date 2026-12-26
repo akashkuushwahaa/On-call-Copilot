@@ -20,3 +20,7 @@ backend.hcl
 tfplan
 crash.log
 unsloth_compiled_cache/
+# Local-only: demo video build, raw screenshots, personal interview notes
+brag-output/
+demo/*.png
+docs/ON_CALL_COPILOT_INTERVIEW.md

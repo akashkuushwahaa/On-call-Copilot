@@ -3,7 +3,7 @@
 The living record of this project: what it is, how it works, what's proven, and how to present it.
 **Update it at the end of every plan** (see [How to update](#how-to-update-this-file)).
 
-Last updated: 2026-12-26, after the Hugging Face publish of the triage model.
+Last updated: 2026-12-26, after the demo video was rendered.
 Interview preparation: [ON_CALL_COPILOT_INTERVIEW.md](ON_CALL_COPILOT_INTERVIEW.md).
 
 ---
@@ -284,7 +284,7 @@ Use 3–4 of these.
 > until a human clicks Approve. Built with LangGraph, Redis, Helm and Terraform; runs on k3s locally or on AWS
 > for $0.
 >
-> *Links:* GitHub repo · demo video *(todo)* · Discord screenshots *(todo)* · Langfuse trace *(todo)* ·
+> *Links:* GitHub repo · demo video *(rendered, not yet hosted)* · Discord screenshots *(todo)* · Langfuse trace *(todo)* ·
 > [eval report](../eval/REPORT.md)
 
 ## 11. Interview talking points
@@ -319,7 +319,9 @@ Use 3–4 of these.
   - The `unknown` class was added in Plan 5.
 - **Plan 5, gaps:** Done, merged, pushed; CI replay passed.
 - **Hugging Face:** Done 2026-12-26. Left: AWS still uses Gemini triage (4 GiB instance).
-- **Presentation:** a demo video, Discord screenshots, public Langfuse trace links, and a portfolio entry.
+- **Presentation:**
+  - Done 2026-12-26: a 25 s demo video (Hyperframes, kept local and gitignored in `brag-output/`) that replays incident `5382fdb9682c` end to end with the eval numbers.
+  - Left: host the video, Discord screenshots, public Langfuse trace links, and a portfolio entry.
 
 ## 13. Changelog
 
@@ -333,6 +335,7 @@ Use 3–4 of these.
 | 2026-12-24 | Plan 4: QLoRA Qwen3-0.6B triage 29/30 vs Gemini 24/30 on held-out demo alerts; shipped as default triage on in-cluster Ollama with Gemini fallback; 227 tests |
 | 2026-12-24 | Plan 5: source-review gaps fixed (redaction, webhook auth, crash-safe incident ids, async Redis, dedupe clear); triage v2 with `unknown` class (50/51 non-demo alerts deferred); v2 live eval category 1.0, action 0.833 with fine-tuned triage; 274 tests |
 | 2026-12-26 | Plan 5 merged and pushed; CI replay of the v2 prompt passed (category 0.967, action 0.833). Triage GGUF published on Hugging Face; the chart's Ollama pulls it on first start, verified on a fresh store (30/30 demo, 50/51 unknown, same as local) and live on k3d |
+| 2026-12-26 | 25 s demo video rendered (incident `5382fdb9682c`: evidence, verified quote, Approve, rollback, eval numbers); kept local |
 
 ---
 
