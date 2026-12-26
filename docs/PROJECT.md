@@ -3,7 +3,7 @@
 The living record of this project: what it is, how it works, what's proven, and how to present it.
 **Update it at the end of every plan** (see [How to update](#how-to-update-this-file)).
 
-Last updated: 2026-12-26, after the demo video was rendered.
+Last updated: 2026-12-26: AWS runs the fine-tuned triage, Ollama limit 1.5 GiB, AWS resources destroyed.
 
 ---
 
@@ -102,11 +102,11 @@ Alertmanager ──webhook──▶ FastAPI /alerts ──XADD──▶ Redis st
 | State | Redis 8 (Streams, consumer groups, ZSET, Search + JSON modules for `langgraph-checkpoint-redis`) |
 | API / bot | FastAPI, discord.py (gateway + REST components) |
 | Kubernetes | k3s / k3d, Helm charts, RBAC (ClusterRole + per-namespace Roles), NetworkPolicy, kube-prometheus-stack (Prometheus, Alertmanager, kube-state-metrics) |
-| IaC / cloud | Terraform (S3 backend), AWS EC2 `c7i-flex.large`, IAM, SSM Parameter Store + Session Manager, AWS Budgets, IMDSv2 |
+| IaC / cloud | Terraform (S3 backend), AWS EC2 `m7i-flex.large` (was `c7i-flex.large` in Plan 1), IAM, SSM Parameter Store + Session Manager, AWS Budgets, IMDSv2 |
 | CI/CD | GitHub Actions, docker buildx multi-arch images, GHCR |
 | Observability | Langfuse (LLM traces, cost and latency) |
 | Eval | Live fault-injection harness and a replay CI gate with per-metric thresholds (passing in CI; manual or same-repo PR trigger) |
-| Fine-tuning / serving | Unsloth QLoRA (WSL2, RTX 4050 6 GB), trl SFT (completion-only loss), GGUF q4_k_m via llama.cpp, Ollama (CPU, in-cluster, 1Gi) |
+| Fine-tuning / serving | Unsloth QLoRA (WSL2, RTX 4050 6 GB), trl SFT (completion-only loss), GGUF q4_k_m via llama.cpp, Ollama (CPU, in-cluster, 1.5Gi) |
 
 ## 6. Key engineering decisions (and why)
 
@@ -270,7 +270,7 @@ Use 3–4 of these.
   action accuracy, 100 % evidence precision**, with a CI replay gate on those metrics (passing in CI). The eval caught three bugs and a
   reliability gap; fixing them cut failed runs from 8/30 to 0 and doubled action accuracy (40 % → 80 %).
 - Fine-tuned **Qwen3-0.6B with QLoRA** on alerts harvested from live chaos runs, served on CPU by in-cluster
-  **Ollama** in 1 GiB. On 30 held-out demo alerts it triaged **30/30 vs Gemini's 23/30** at 0.71 s p50 and $0,
+  **Ollama** in 1.5 GiB. On 30 held-out demo alerts it triaged **30/30 vs Gemini's 23/30** at 0.71 s p50 and $0,
   and answers `unknown` (handing off to Gemini) for **50/51 unseen kube-prometheus-stack alerts** (synthetic; they differ from demo alerts on the surface, so
   this measures "not a demo alert"). Shipped as the
   default triage; a 30-run live eval with it in the loop scored 100 % category and 83 % action accuracy.
@@ -283,7 +283,7 @@ Use 3–4 of these.
 > until a human clicks Approve. Built with LangGraph, Redis, Helm and Terraform; runs on k3s locally or on AWS
 > for $0.
 >
-> *Links:* GitHub repo · demo video *(rendered, not yet hosted)* · Discord screenshots *(todo)* · Langfuse trace *(todo)* ·
+> *Links:* GitHub repo · demo video (local, `brag-output/brag.mp4`) ·
 > [eval report](../eval/REPORT.md)
 
 ## 11. Interview talking points
@@ -317,10 +317,9 @@ Use 3–4 of these.
   - Published 2026-12-26: [oncall-triage-qwen3-0.6b-GGUF](https://huggingface.co/akashkuushwahaa/oncall-triage-qwen3-0.6b-GGUF); the chart's Ollama pulls it on first start.
   - The `unknown` class was added in Plan 5.
 - **Plan 5, gaps:** Done, merged, pushed; CI replay passed.
-- **Hugging Face:** Done 2026-12-26. Left: AWS still uses Gemini triage (4 GiB instance).
-- **Presentation:**
-  - Done 2026-12-26: a 25 s demo video (Hyperframes, kept local and gitignored in `brag-output/`) that replays incident `5382fdb9682c` end to end with the eval numbers.
-  - Left: host the video, Discord screenshots, public Langfuse trace links, and a portfolio entry.
+- **Hugging Face:** Done 2026-12-26. AWS now pulls it too (`m7i-flex.large`, 8 GB); not yet run live on AWS.
+- **Presentation:** Closed 2026-12-26. A 25 s demo video was rendered (kept local, gitignored in `brag-output/`);
+  the Discord screenshots, public Langfuse trace links and the portfolio entry were dropped from this repo's roadmap.
 
 ## 13. Changelog
 
@@ -335,6 +334,7 @@ Use 3–4 of these.
 | 2026-12-24 | Plan 5: source-review gaps fixed (redaction, webhook auth, crash-safe incident ids, async Redis, dedupe clear); triage v2 with `unknown` class (50/51 non-demo alerts deferred); v2 live eval category 1.0, action 0.833 with fine-tuned triage; 274 tests |
 | 2026-12-26 | Plan 5 merged and pushed; CI replay of the v2 prompt passed (category 0.967, action 0.833). Triage GGUF published on Hugging Face; the chart's Ollama pulls it on first start, verified on a fresh store (30/30 demo, 50/51 unknown, same as local) and live on k3d |
 | 2026-12-26 | 25 s demo video rendered (incident `5382fdb9682c`: evidence, verified quote, Approve, rollback, eval numbers); kept local |
+| 2026-12-26 | Ollama memory limit raised to 1.5 GiB (1 GiB was OOM-killed 4 times in the v2 eval). AWS switched to `m7i-flex.large` (8 GB, Free-plan eligible, $0.109/h total) with Ollama on, so it triages with the fine-tune. Remaining AWS resources destroyed; presentation items closed |
 
 ---
 

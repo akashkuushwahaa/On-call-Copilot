@@ -4,9 +4,9 @@ variable "region" {
 }
 
 variable "instance_type" {
-  description = "x86_64 with at least 4 GB. c7i-flex.large is on the Free plan's eligible list."
+  description = "x86_64 with at least 8 GB (k3s, the stack and in-cluster Ollama). m7i-flex.large is on the Free plan's eligible list."
   type        = string
-  default     = "c7i-flex.large"
+  default     = "m7i-flex.large"
 }
 
 variable "max_hours" {

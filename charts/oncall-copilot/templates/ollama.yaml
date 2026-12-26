@@ -33,11 +33,11 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false  # the image runs as root and keeps models in /root/.ollama
           env:
-            # Fit the 1Gi limit: the default 4096 context adds ~470Mi of KV cache and got the pod OOMKilled.
+            # Fit the memory limit: the default 4096 context adds ~470Mi of KV cache and got the pod OOMKilled.
             # Prompts are ~350 tokens (training max_seq 1024). One slot, since each slot has its own context.
             - {name: OLLAMA_CONTEXT_LENGTH, value: "1024"}
             - {name: OLLAMA_NUM_PARALLEL, value: "1"}
-            - {name: OLLAMA_MAX_LOADED_MODELS, value: "1"}  # a replaced model must not sit beside the old one in 1Gi
+            - {name: OLLAMA_MAX_LOADED_MODELS, value: "1"}  # a replaced model must not sit beside the old one
             - {name: OLLAMA_KEEP_ALIVE, value: "-1"}  # stay loaded: no reload spike on every alert after 5m idle
             {{- if .Values.ollama.pull }}
             - {name: PULL, value: {{ .Values.ollama.pull | quote }}}

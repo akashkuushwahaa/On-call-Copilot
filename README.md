@@ -155,7 +155,7 @@ Nothing in it runs permanently. What it creates:
 
 | Resource | Notes |
 |---|---|
-| EC2 `c7i-flex.large` (2 vCPU, 4 GB, x86_64), on demand | Amazon Linux 2023, 30 GB encrypted gp3 root volume, default VPC, public IPv4 for outbound traffic. **Terminates itself `max_hours` (default 4) after each boot.** |
+| EC2 `m7i-flex.large` (2 vCPU, 8 GB, x86_64), on demand | Amazon Linux 2023, 30 GB encrypted gp3 root volume, default VPC, public IPv4 for outbound traffic. **Terminates itself `max_hours` (default 4) after each boot.** |
 | Security group `oncall-copilot` | **No inbound rules.** You reach the instance through SSM Session Manager, so there is no SSH key or open port. |
 | IAM role + instance profile | `AmazonSSMManagedInstanceCore`, plus read access to `/oncall-copilot/*` parameters only |
 | 2 AWS Budgets | `oncall-copilot-burn`: gross usage with credits not subtracted, $10/month. `oncall-copilot-cash`: net cost after credits, $1/month. Both email you at 80 %. |
@@ -166,8 +166,8 @@ repo at `git_ref`, reads the secrets from SSM Parameter Store into a tmpfs file,
 0600 `mktemp` file and deletes it on exit). Secrets never appear in Terraform state,
 `user_data` or the bootstrap log.
 
-On AWS, triage uses Gemini: `user_data` installs with `OLLAMA_ENABLED=false`, because the 4 GiB `c7i-flex.large` is
-already close to full. Without the flag, Ollama (1 GiB) would pull the model from Hugging Face itself. If you re-run `install-stack.sh` there by hand, set `OLLAMA_ENABLED=false` too.
+On AWS, triage runs on the fine-tuned model too: the in-cluster Ollama (1.5 GiB limit) pulls it from Hugging Face on
+first start, which is why the instance has 8 GB. Until the pull finishes, triage falls back to Gemini.
 
 ### Prerequisites
 
@@ -192,7 +192,7 @@ in this repo. Then:
 ```bash
 # Which plan is the account on? The Free plan never bills your card (see Cost below).
 aws freetier get-account-plan-state --region us-east-1
-# c7i-flex.large should be in this list. Also check that it shows "Free tier eligible" in the EC2 console's
+# m7i-flex.large should be in this list. Also check that it shows "Free tier eligible" in the EC2 console's
 # launch wizard (ap-south-1).
 aws ec2 describe-instance-types --filters Name=free-tier-eligible,Values=true \
   --query 'InstanceTypes[].InstanceType' --output text
@@ -314,19 +314,19 @@ ap-south-1, effective 2026-12-01) and the [VPC pricing page](https://aws.amazon.
 
 | Item | Price | Per hour |
 |---|---|---|
-| `c7i-flex.large` Linux, on demand | $0.08479/hour | $0.0848 |
+| `m7i-flex.large` Linux, on demand | $0.10075/hour | $0.1008 |
 | 30 GB gp3 root volume | $0.0912/GB-month (×30 ÷ 730 h) | $0.0037 |
 | Public IPv4 address | $0.005/hour | $0.0050 |
-| **Total while it runs** | | **≈ $0.094/hour** (≈ $0.38 per 4-hour demo) |
+| **Total while it runs** | | **≈ $0.109/hour** (≈ $0.44 per 4-hour demo) |
 
 When the instance is destroyed, all three stop. The SSM parameters are free, and the state bucket costs
 fractions of a cent. Data transfer is negligible (image pulls are inbound, which is free).
 
-- **$100 of credits ≈ 1,070 demo hours** at $0.094/hour. If tax is also counted against credits (AWS India
-  charges 18 % GST, [AWS tax help](https://aws.amazon.com/tax-help/india/)), it is ≈ $0.11/hour, or about 900 hours.
+- **$100 of credits ≈ 910 demo hours** at $0.109/hour. If tax is also counted against credits (AWS India
+  charges 18 % GST, [AWS tax help](https://aws.amazon.com/tax-help/india/)), it is ≈ $0.13/hour, or about 770 hours.
 - **The Free plan never bills your card.** It closes after 6 months or when the credits run out, whichever
   comes first ([AWS docs](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)).
-  After that, demos need a paid account (about $0.11/hour including GST) or run locally with `scripts/dev-up.sh`.
+  After that, demos need a paid account (about $0.13/hour including GST) or run locally with `scripts/dev-up.sh`.
 - The budgets only **send email**; they don't stop or delete anything. The self-terminate and `terraform destroy`
   are what stop the spending.
 
@@ -411,8 +411,8 @@ prompt did gain the spec's category definitions after the v1 misses, so v2 is no
 - **Remaining model misses** (live eval v2, 2026-12-24, 3 runs per fault): all are `none` where a fix was expected.
   - `resource_exhaustion`: category right 3/3, but `none` instead of `restart` all three times.
   - `oom` (1 of 3) and `dependency_down` (1 of 3).
-- **In-cluster Ollama was OOM-killed 4 times at its 1 GiB limit during the 30-run eval.** Triage then falls back to
-  Gemini (still correct, but slower and uses Gemini quota). Raise the `ollama` memory limit if it recurs.
+- **In-cluster Ollama was OOM-killed 4 times at its old 1 GiB limit during the 30-run eval** (Gemini covered those
+  3 triages). The limit is now 1.5 GiB; that has not been re-measured with a full 30-run eval.
 - **`dependency_down`: the spec §8.1 hint "scale up the dependency" is not in the prompt's definition.** In run 1 the
   model proposed `scale_up orders` (the caller) and the verifier blocked it. Adding the hint changes the shipped prompt
   and would need a v3 eval run.

@@ -33,4 +33,4 @@ ollama:
   pull: hf.co/akashkuushwahaa/oncall-triage-qwen3-0.6b-GGUF:Q4_K_M
   resources:
     requests: {memory: 600Mi}
-    limits: {memory: 1Gi}
+    limits: {memory: 1536Mi}  # 1Gi was OOM-killed 4 times in the 30-run eval
