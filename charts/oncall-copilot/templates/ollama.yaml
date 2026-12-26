@@ -39,6 +39,22 @@ spec:
             - {name: OLLAMA_NUM_PARALLEL, value: "1"}
             - {name: OLLAMA_MAX_LOADED_MODELS, value: "1"}  # a replaced model must not sit beside the old one in 1Gi
             - {name: OLLAMA_KEEP_ALIVE, value: "-1"}  # stay loaded: no reload spike on every alert after 5m idle
+            {{- if .Values.ollama.pull }}
+            - {name: PULL, value: {{ .Values.ollama.pull | quote }}}
+            - {name: MODEL, value: {{ .Values.ollama.model | quote }}}
+          lifecycle:
+            # First start on an empty PVC: fetch the model, keep it under the name the copilot calls.
+            # A model loaded by scripts/load-triage-model.sh is kept. Never fails: without it triage uses the big model.
+            postStart:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - |
+                    i=0; until ollama list >/dev/null 2>&1 || [ $i -ge 60 ]; do i=$((i+1)); sleep 1; done
+                    ollama show "$MODEL" >/dev/null 2>&1 || { ollama pull "$PULL" && ollama cp "$PULL" "$MODEL"; }
+                    exit 0
+            {{- end }}
           ports:
             - containerPort: 11434
           readinessProbe:

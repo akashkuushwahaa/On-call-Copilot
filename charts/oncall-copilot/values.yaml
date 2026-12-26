@@ -29,6 +29,8 @@ ollama:
   enabled: true
   image: ollama/ollama:0.40.22
   model: oncall-triage:0.6b
+  # Pulled into `model` on first start when the PVC has no such model; "" = load it with scripts/load-triage-model.sh.
+  pull: hf.co/akashkuushwahaa/oncall-triage-qwen3-0.6b-GGUF:Q4_K_M
   resources:
     requests: {memory: 600Mi}
     limits: {memory: 1Gi}

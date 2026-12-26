@@ -57,3 +57,22 @@ def test_kps_values_webhook_auth():
     auth = receiver["webhook_configs"][0]["http_config"]["authorization"]
     assert auth["type"] == "Bearer"
     assert auth["credentials_file"] == "/etc/alertmanager/secrets/oncall-copilot-webhook/token"
+
+
+def _ollama_deploy(*args):
+    return next(d for d in yaml.safe_load_all(render(*args))
+                if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "oncall-copilot-ollama")
+
+
+def test_ollama_pulls_missing_model_from_hf():
+    c = _ollama_deploy("--set", "ollama.pull=hf.co/u/r:Q4_K_M")["spec"]["template"]["spec"]["containers"][0]
+    script = c["lifecycle"]["postStart"]["exec"]["command"][-1]
+    env = {e["name"]: e["value"] for e in c["env"]}
+    assert env["PULL"] == "hf.co/u/r:Q4_K_M" and env["MODEL"] == "oncall-triage:0.6b"
+    assert 'ollama show "$MODEL"' in script and 'ollama pull "$PULL"' in script and 'ollama cp "$PULL" "$MODEL"' in script
+    assert script.rstrip().endswith("exit 0")  # a failed pull must not crash-loop Ollama: triage falls back
+
+
+def test_ollama_no_pull_when_unset():
+    c = _ollama_deploy("--set", "ollama.pull=")["spec"]["template"]["spec"]["containers"][0]
+    assert "lifecycle" not in c and "PULL" not in {e["name"] for e in c["env"]}
