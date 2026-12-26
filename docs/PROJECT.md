@@ -4,7 +4,6 @@ The living record of this project: what it is, how it works, what's proven, and 
 **Update it at the end of every plan** (see [How to update](#how-to-update-this-file)).
 
 Last updated: 2026-12-26, after the demo video was rendered.
-Interview preparation: [ON_CALL_COPILOT_INTERVIEW.md](ON_CALL_COPILOT_INTERVIEW.md).
 
 ---
 
