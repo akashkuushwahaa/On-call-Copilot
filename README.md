@@ -437,3 +437,7 @@ prompt did gain the spec's category definitions after the v1 misses, so v2 is no
 - **Alert-only quotes can ground `restart`/`scale_up`; rollback needs cluster evidence.** Human approval still gates all three.
 - **During a Gemini outage the single worker can stall about 10 min per incident** (5 attempts × 60 s timeout × 2 calls);
   approval expiry runs in the same loop.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The fine-tuned triage model on Hugging Face is Apache-2.0, like its Qwen3 base.
