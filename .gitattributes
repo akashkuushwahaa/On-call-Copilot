@@ -1,3 +1,4 @@
 *.sh text eol=lf
 *.tftpl text eol=lf
 finetune/hf/* text eol=lf
+finetune/hf/*.png binary
